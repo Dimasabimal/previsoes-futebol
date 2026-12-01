@@ -104,6 +104,11 @@ def goals(partida):
 def threshold(actual, value):
     if str(value) == "0":
         return actual == 0
+    if isinstance(value, str) and value.endswith("-"):
+        try:
+            return actual <= int(value[:-1])
+        except ValueError:
+            return False
     if isinstance(value, str) and value.endswith("+"):
         try:
             return actual >= int(value[:-1])
