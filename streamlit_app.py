@@ -231,6 +231,11 @@ def verificar_meta_golos(golos, valor):
         return None
     if valor == "0":
         return golos == 0
+    if isinstance(valor, str) and valor.endswith("-"):
+        try:
+            return golos <= int(valor[:-1])
+        except ValueError:
+            return False
     minimo = valor_minimo_golos(valor)
     if minimo is not None:
         return golos >= minimo
@@ -1815,13 +1820,17 @@ REFERENCIAS_GOL = {
     "golos_tempo_regulamentar": {
         "0": 0.07, "1+": 0.93, "2+": 0.75,
         "3+": 0.50, "4+": 0.29, "5+": 0.15,
+        "1-": 0.25, "2-": 0.50, "3-": 0.71,
+        "4-": 0.85, "5-": 0.93,
     },
     "golos_intervalo": {
         "0": 0.36, "1+": 0.64, "2+": 0.29, "3+": 0.10,
+        "1-": 0.71, "2-": 0.90, "3-": 0.97,
     },
     "golos_equipa": {
         "0": 0.29, "1+": 0.71, "2+": 0.38,
         "3+": 0.16, "4+": 0.06,
+        "1-": 0.62, "2-": 0.84, "3-": 0.94, "4-": 0.98,
     },
 }
 
@@ -1865,38 +1874,16 @@ def dificuldade_previsao_golos(tipo, valor, jogos_casa, jogos_fora):
     for escolha, referencia in referencias.items():
         limite = valor_minimo_golos(escolha)
         acertos = sum(
-            (numero == 0) if escolha == "0" else (numero >= limite)
+            verificar_meta_golos(numero, escolha)
             for numero in amostra
         )
         estimativas[escolha] = (
             referencia * peso_referencia + acertos
         ) / (peso_referencia + len(amostra))
 
-    # Índice 0 = mais fácil, 10 = mais difícil.
-    cortes = (0.93, 0.85, 0.78, 0.70, 0.62, 0.52,
-              0.43, 0.35, 0.27, 0.17)
-    opcoes = sorted(
-        referencias,
-        key=lambda escolha: (
-            -estimativas[escolha], -referencias[escolha], escolha
-        ),
-    )
-    ultimo_indice = -1
-    atribuidos = {}
-    for i, escolha in enumerate(opcoes):
-        probabilidade = estimativas[escolha]
-        ideal = next(
-            (j for j, corte in enumerate(cortes)
-             if probabilidade >= corte),
-            len(cortes),
-        )
-        # Reserva um escalão para cada escolha seguinte.
-        maximo = len(ESCALA_DIFICULDADE_GOL) - (len(opcoes) - i)
-        indice = min(max(ideal, ultimo_indice + 1), maximo)
-        atribuidos[escolha] = ESCALA_DIFICULDADE_GOL[indice]
-        ultimo_indice = indice
-
-    return atribuidos[valor]
+    # A dificuldade é estimada por escolha, sem forçar escalões artificiais.
+    # Permite misturar "mais" e "menos" sem ultrapassar os onze níveis.
+    return dificuldade_por_probabilidade(estimativas[valor])
 
 
 def dificuldade_previsao(
@@ -3347,6 +3334,11 @@ def opcoes_para_tipo(tipo, jogo):
             "3 ou mais": "3+",
             "4 ou mais": "4+",
             "5 ou mais": "5+",
+            "1 ou menos": "1-",
+            "2 ou menos": "2-",
+            "3 ou menos": "3-",
+            "4 ou menos": "4-",
+            "5 ou menos": "5-",
         }
 
     if tipo == "golos_intervalo":
@@ -3355,6 +3347,9 @@ def opcoes_para_tipo(tipo, jogo):
             "1 ou mais": "1+",
             "2 ou mais": "2+",
             "3 ou mais": "3+",
+            "1 ou menos": "1-",
+            "2 ou menos": "2-",
+            "3 ou menos": "3-",
         }
 
     if tipo in [
@@ -3367,6 +3362,10 @@ def opcoes_para_tipo(tipo, jogo):
             "2 ou mais": "2+",
             "3 ou mais": "3+",
             "4 ou mais": "4+",
+            "1 ou menos": "1-",
+            "2 ou menos": "2-",
+            "3 ou menos": "3-",
+            "4 ou menos": "4-",
         }
 
     if tipo == "ambas_marcam":
