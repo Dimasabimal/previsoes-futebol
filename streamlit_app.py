@@ -3375,6 +3375,26 @@ def opcoes_para_tipo(tipo, jogo):
             "3 ou menos": "3-",
         }
 
+    if tipo == "golos_segunda_parte":
+        return {
+            "0 golos": "0", "1 ou mais": "1+", "2 ou mais": "2+",
+            "3 ou mais": "3+", "1 ou menos": "1-",
+            "2 ou menos": "2-", "3 ou menos": "3-",
+        }
+    if tipo == "remates_total":
+        return {f"{n} ou mais remates": f"{n}+" for n in (10,15,20,25,30,35)} | {
+            f"{n} ou menos remates": f"{n}-" for n in (15,20,25,30)
+        }
+    if tipo == "remates_baliza":
+        return {f"{n} ou mais remates à baliza": f"{n}+" for n in (3,5,7,9,11)} | {
+            f"{n} ou menos remates à baliza": f"{n}-" for n in (5,7,9)
+        }
+    if tipo == "cantos_total":
+        return {f"{n} ou mais cantos": f"{n}+" for n in (4,6,8,10,12,14)} | {
+            f"{n} ou menos cantos": f"{n}-" for n in (6,8,10,12)
+        }
+
+
     if tipo in [
         "golos_equipa_casa",
         "golos_equipa_fora",
@@ -3434,7 +3454,7 @@ def texto_previsao(tipo, valor, jogo):
         )
         return f"Tempo regulamentar: {nome}"
 
-    if tipo == "golos_intervalo":
+    if tipo in ("golos_intervalo", "golos_segunda_parte"):
         nome = next(
             (
                 k for k, v in opcoes_para_tipo(
@@ -3444,7 +3464,7 @@ def texto_previsao(tipo, valor, jogo):
             ),
             valor,
         )
-        return f"Intervalo: {nome}"
+        return f"{'1.ª parte' if tipo == 'golos_intervalo' else '2.ª parte'}: {nome}"
 
     if tipo == "golos_equipa_casa":
         nome = next(
@@ -3470,6 +3490,8 @@ def texto_previsao(tipo, valor, jogo):
         )
         return f"{jogo['fora']}: {nome}"
 
+    if tipo in TIPOS_ESTATISTICA:
+        return NOMES_TIPOS[tipo] + ": " + str(valor)
     if tipo == "ambas_marcam":
         return f"Ambas as equipas marcam: {valor}"
 
@@ -4388,8 +4410,10 @@ if pagina_ativa == "⚽ Prever":
                     "Dupla possibilidade": "dupla_possibilidade",
                     "Golos — tempo regulamentar":
                         "golos_tempo_regulamentar",
-                    "Golos — intervalo":
+                    "Golos — 1.ª parte":
                         "golos_intervalo",
+                    "Golos — 2.ª parte":
+                        "golos_segunda_parte",
                     f"Golos do {jogo['casa']}":
                         "golos_equipa_casa",
                     f"Golos do {jogo['fora']}":
@@ -4397,6 +4421,12 @@ if pagina_ativa == "⚽ Prever":
                     "Ambas as equipas marcam":
                         "ambas_marcam",
                 }
+                if fonte_jogo == "football_data":
+                    tipos_ui.update({
+                        "Remates — total": "remates_total",
+                        "Remates à baliza — total": "remates_baliza",
+                        "Cantos — total": "cantos_total",
+                    })
 
                 label_tipo = st.selectbox(
                     "Tipo de previsão",
@@ -4409,6 +4439,11 @@ if pagina_ativa == "⚽ Prever":
                     tipo,
                     jogo,
                 )
+                if tipo in TIPOS_ESTATISTICA:
+                    st.caption(
+                        "As estatísticas podem faltar em alguns jogos ou planos "
+                        "da API. Sem dados finais, a previsão fica pendente."
+                    )
 
                 label_valor = st.selectbox(
                     "Escolha",
