@@ -1401,6 +1401,28 @@ def buscar_jogos_api_sports(nome_liga):
     return jogos[:40], None
 
 
+@st.cache_data(ttl=1200, show_spinner=False)
+def buscar_detalhe_jogo_football_data(match_id):
+    """Detalhes finais para remates/cantos; podem não existir no plano."""
+    if not match_id or not FOOTBALL_API_KEY:
+        return None
+    try:
+        r = requests.get(
+            f"https://api.football-data.org/v4/matches/{match_id}",
+            headers={"X-Auth-Token": FOOTBALL_API_KEY},
+            timeout=18,
+        )
+        if r.status_code != 200:
+            st.session_state.setdefault("erros_verificacao", []).append(
+                f"Estatísticas do jogo {match_id}: HTTP {r.status_code}."
+            )
+            return None
+        dados = r.json()
+        return dados if dados.get("status") == "FINISHED" else None
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        return None
+
+
 @st.cache_data(ttl=1800, show_spinner=False)
 def buscar_resultados_api_sports(match_ids):
     # Um pedido para um grupo de jogos, em vez de um pedido por previsão.
@@ -3092,6 +3114,14 @@ def atualizar_resultados_automaticamente():
             partida = resultados_fd.get(
                 previsao.get("match_id")
             )
+            if (
+                partida is not None
+                and previsao.get("tipo_previsao") in TIPOS_ESTATISTICA
+                and partida.get("status") == "FINISHED"
+            ):
+                partida = buscar_detalhe_jogo_football_data(
+                    previsao.get("match_id")
+                )
 
         if not partida:
             continue
