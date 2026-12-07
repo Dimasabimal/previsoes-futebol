@@ -1,6 +1,7 @@
 import streamlit as st
 import requests
 from scripts.tenis_regras import avaliar_tenis
+from scripts.futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
 import re
 import hashlib
 import unicodedata
@@ -79,7 +80,11 @@ LIGAS = {
 NOMES_TIPOS = {
     "resultado": "Resultado do jogo",
     "golos_tempo_regulamentar": "Golos — tempo regulamentar",
-    "golos_intervalo": "Golos — intervalo",
+    "golos_intervalo": "Golos — 1.ª parte",
+    "golos_segunda_parte": "Golos — 2.ª parte",
+    "remates_total": "Remates — total",
+    "remates_baliza": "Remates à baliza — total",
+    "cantos_total": "Cantos — total",
     "golos_equipa_casa": "Golos — equipa da casa",
     "golos_equipa_fora": "Golos — equipa visitante",
     "ambas_marcam": "Ambas as equipas marcam",
@@ -980,6 +985,9 @@ def buscar_perfil_golos_brasileirao():
             "marcados": gc,
             "total": total,
             "intervalo_total": total_intervalo,
+            "segunda_total": (
+                total - total_intervalo if total_intervalo is not None else None
+            ),
             "ambas": ambas,
         }
 
@@ -987,6 +995,9 @@ def buscar_perfil_golos_brasileirao():
             "marcados": gf,
             "total": total,
             "intervalo_total": total_intervalo,
+            "segunda_total": (
+                total - total_intervalo if total_intervalo is not None else None
+            ),
             "ambas": ambas,
         }
 
@@ -1665,6 +1676,9 @@ def buscar_perfil_golos_liga(nome_liga):
             "marcados": gc,
             "total": total,
             "intervalo_total": total_intervalo,
+            "segunda_total": (
+                total - total_intervalo if total_intervalo is not None else None
+            ),
             "ambas": ambas,
         }
 
@@ -1672,6 +1686,9 @@ def buscar_perfil_golos_liga(nome_liga):
             "marcados": gf,
             "total": total,
             "intervalo_total": total_intervalo,
+            "segunda_total": (
+                total - total_intervalo if total_intervalo is not None else None
+            ),
             "ambas": ambas,
         }
 
@@ -1827,6 +1844,10 @@ REFERENCIAS_GOL = {
         "0": 0.36, "1+": 0.64, "2+": 0.29, "3+": 0.10,
         "1-": 0.71, "2-": 0.90, "3-": 0.97,
     },
+    "golos_segunda_parte": {
+        "0": 0.27, "1+": 0.73, "2+": 0.36, "3+": 0.13,
+        "1-": 0.64, "2-": 0.87, "3-": 0.96,
+    },
     "golos_equipa": {
         "0": 0.29, "1+": 0.71, "2+": 0.38,
         "3+": 0.16, "4+": 0.06,
@@ -1854,6 +1875,7 @@ def dificuldade_previsao_golos(tipo, valor, jogos_casa, jogos_fora):
     campo = (
         "total" if tipo == "golos_tempo_regulamentar"
         else "intervalo_total" if tipo == "golos_intervalo"
+        else "segunda_total" if tipo == "golos_segunda_parte"
         else "marcados"
     )
     if tipo == "golos_equipa_casa":
@@ -1958,6 +1980,7 @@ def dificuldade_previsao(
     if tipo in (
         "golos_tempo_regulamentar",
         "golos_intervalo",
+        "golos_segunda_parte",
         "golos_equipa_casa",
         "golos_equipa_fora",
     ):
