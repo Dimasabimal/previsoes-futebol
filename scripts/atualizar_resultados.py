@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 from tenis_regras import avaliar_tenis
+from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
 
 TZ = ZoneInfo("Europe/Lisbon")
 SESSION = requests.Session()
@@ -146,6 +147,18 @@ def assess_football(prediction, partida):
             return None
         total = int(hh) + int(ha)
         return score, f"{total} golos ao intervalo", threshold(total, val)
+    if typ == "golos_segunda_parte":
+        if hh is None or ha is None:
+            return None
+        try:
+            total = h + a - int(hh) - int(ha)
+        except (ValueError, TypeError):
+            return None
+        if total < 0:
+            return None
+        return score, f"{total} golos na 2.ª parte", threshold(total, val)
+    if typ in TIPOS_ESTATISTICA:
+        return avaliar_estatistica(prediction, partida)
     if typ in ("golos_equipa_casa", "golos_equipa_fora"):
         total = h if typ.endswith("casa") else a
         return score, f"{total} golos", threshold(total, val)
@@ -172,8 +185,30 @@ def football_data(rows):
             for m in matches
             if isinstance(m, dict) and m.get("status") == "FINISHED"
         }
+        # Os totais de remates/cantos podem não constar da lista de jogos.
+        # Consultar o detalhe apenas para os jogos com essas previsões.
+        detalhes = {}
         for row in rows:
-            match = indexed.get(str(row.get("match_id")))
+            if row.get("tipo_previsao") not in TIPOS_ESTATISTICA:
+                continue
+            mid = str(row.get("match_id") or "")
+            if mid in detalhes or mid not in indexed:
+                continue
+            if len(detalhes) >= 12:  # respeitar as quotas da API
+                break
+            detalhe = json_get(
+                f"https://api.football-data.org/v4/matches/{mid}",
+                headers={"X-Auth-Token": key},
+            )
+            if isinstance(detalhe, dict) and detalhe.get("status") == "FINISHED":
+                detalhes[mid] = detalhe
+            else:
+                detalhes[mid] = None
+
+        for row in rows:
+            mid = str(row.get("match_id"))
+            match = (detalhes.get(mid) if row.get("tipo_previsao") in
+                     TIPOS_ESTATISTICA else indexed.get(mid))
             if match:
                 evaluation = assess_football(row, match)
                 if evaluation:
