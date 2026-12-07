@@ -2022,10 +2022,12 @@ def dificuldade_previsao(
         if sinal not in ("+", "-"):
             return "Média", 1.5
         # Aproximação pedagógica para pontuação entre amigos.
-        z = (alvo - 0.5 - media) / math.sqrt(media)
-        prob = 0.5 * math.erfc(z / math.sqrt(2))
-        if sinal == "-":
-            prob = 1 - prob
+        if sinal == "+":
+            z = (alvo - 0.5 - media) / math.sqrt(media)
+            prob = 0.5 * math.erfc(z / math.sqrt(2))
+        else:
+            z = (alvo + 0.5 - media) / math.sqrt(media)
+            prob = 0.5 * math.erfc(-z / math.sqrt(2))
         return dificuldade_por_probabilidade(max(0, min(1, prob)))
 
     return "Média", 1.5
