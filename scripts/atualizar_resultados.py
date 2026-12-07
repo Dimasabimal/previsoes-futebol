@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import requests
 from tenis_regras import avaliar_tenis
 from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
+from mma_regras import avaliar_mma
 
 TZ = ZoneInfo("Europe/Lisbon")
 SESSION = requests.Session()
@@ -403,12 +404,21 @@ def ufc(rows):
             winner_name, idx = fighter_b.get("name"), 1
         else:
             continue
+        ronda = outcome.get("round")
         score = str(outcome.get("method") or "Resultado final")
+        if ronda is not None:
+            score += f" · R{ronda}"
+        resultado = {
+            "status": "FINISHED",
+            "round": ronda,
+            "placar": score,
+            "winner_index": idx,
+            "winner_name": winner_name,
+        }
         for row in predictions:
-            if row.get("valor_previsao") not in ("Lutador1", "Lutador2"):
-                continue
-            selected = 0 if row.get("valor_previsao") == "Lutador1" else 1
-            update_prediction(row, score, winner_name, selected == idx)
+            avaliacao = avaliar_mma(row, resultado)
+            if avaliacao is not None:
+                update_prediction(row, *avaliacao)
 
 
 def main():
