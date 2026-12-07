@@ -1988,6 +1988,24 @@ def dificuldade_previsao(
             tipo, valor, jogos_casa, jogos_fora
         )
 
+    if tipo in TIPOS_ESTATISTICA:
+        import math
+        medias = {"remates_total": 24, "remates_baliza": 8, "cantos_total": 9}
+        media = medias[tipo]
+        try:
+            alvo = int(str(valor)[:-1])
+            sinal = str(valor)[-1]
+        except (ValueError, TypeError):
+            return "Média", 1.5
+        if sinal not in ("+", "-"):
+            return "Média", 1.5
+        # Aproximação pedagógica para pontuação entre amigos.
+        z = (alvo - 0.5 - media) / math.sqrt(media)
+        prob = 0.5 * math.erfc(z / math.sqrt(2))
+        if sinal == "-":
+            prob = 1 - prob
+        return dificuldade_por_probabilidade(max(0, min(1, prob)))
+
     return "Média", 1.5
 
 
@@ -2939,6 +2957,18 @@ def avaliar_previsao(previsao, partida):
             f"{total} golos ao intervalo",
             verificar_meta_golos(total, valor),
         )
+
+    if tipo == "golos_segunda_parte":
+        casa_int, fora_int = obter_golos_intervalo(partida)
+        if casa_int is None or fora_int is None:
+            return None
+        total = (golos_casa + golos_fora) - (casa_int + fora_int)
+        if total < 0:
+            return None
+        return placar, f"{total} golos na 2.ª parte", verificar_meta_golos(total, valor)
+
+    if tipo in TIPOS_ESTATISTICA:
+        return avaliar_estatistica(previsao, partida)
 
     if tipo == "golos_equipa_casa":
         return (
