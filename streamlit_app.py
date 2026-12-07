@@ -2,6 +2,7 @@ import streamlit as st
 import requests
 from scripts.tenis_regras import avaliar_tenis
 from scripts.futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
+from scripts.mma_regras import avaliar_mma, opcoes_rounds, dificuldade_round
 import re
 import hashlib
 import unicodedata
@@ -95,6 +96,8 @@ NOMES_TIPOS = {
     "tenis_ambos_sets": "Ambos ganham pelo menos 1 set",
     "tenis_total_jogos": "Total de jogos (games)",
     "mma_vencedor": "Vencedor da luta",
+    "mma_round_final": "Round final da luta",
+    "mma_chega_round": "A luta chega ao round",
 }
 
 MINIMO_RANKING_PRECISAO = 10
@@ -2579,6 +2582,7 @@ def buscar_lutas_mma():
                 "categoria": peso,
                 "is_title": titulo,
                 "is_main": main_event,
+                "rounds_previstos": luta.get("scheduled_rounds") or luta.get("rounds"),
                 "rank_casa": rank1,
                 "rank_fora": rank2,
                 "streak_casa": streak1,
@@ -2802,6 +2806,7 @@ def buscar_resultado_mma(evento_id):
         "winner_index": vencedor_indice,
         "winner_name": vencedor_nome,
         "placar": placar,
+        "round": round_n,
     }
 
 
@@ -3206,14 +3211,14 @@ def atualizar_resultados_automaticamente():
         if resultado.get("status") != "FINISHED":
             continue
 
-        valor = previsao.get("valor_previsao")
-        escolhido = 0 if valor == "Lutador1" else 1
-        acertou = escolhido == resultado.get("winner_index")
-
+        avaliacao = avaliar_mma(previsao, resultado)
+        if avaliacao is None:
+            continue
+        placar, resultado_real, acertou = avaliacao
         r = atualizar_previsao_admin(
             previsao["id"],
-            resultado.get("placar") or "",
-            resultado.get("winner_name") or "",
+            placar,
+            resultado_real,
             "Acertou" if acertou else "Errou",
         )
 
@@ -3390,6 +3395,8 @@ def opcoes_para_tipo(tipo, jogo):
             jogo.get("casa", "Lutador 1"): "Lutador1",
             jogo.get("fora", "Lutador 2"): "Lutador2",
         }
+    if tipo in ("mma_round_final", "mma_chega_round"):
+        return opcoes_rounds(tipo, jogo)
 
     if tipo == "tenis_vencedor":
         return {
@@ -3484,6 +3491,10 @@ def texto_previsao(tipo, valor, jogo):
         if valor == "Lutador1":
             return f"{jogo.get('casa')} vence"
         return f"{jogo.get('fora')} vence"
+    if tipo == "mma_round_final":
+        return f"A luta termina no round {valor}"
+    if tipo == "mma_chega_round":
+        return f"A luta chega pelo menos ao round {valor}"
 
     if tipo == "tenis_vencedor":
         if valor == "Jogador1":
@@ -4251,23 +4262,30 @@ if pagina_ativa == "⚽ Prever":
                 )
             ]
 
+            tipo_mma = st.selectbox(
+                "Tipo de previsão",
+                ["mma_vencedor", "mma_round_final", "mma_chega_round"],
+                format_func=lambda chave: NOMES_TIPOS[chave],
+                key=f"tipo_mma_{luta['evento_id']}",
+            )
             ja_tem_mma = any(
-                p.get("tipo_previsao") == "mma_vencedor"
+                p.get("tipo_previsao") == tipo_mma
                 for p in existentes_mma
             )
-
-            opcoes_mma = opcoes_para_tipo(
-                "mma_vencedor",
-                luta,
-            )
-
+            opcoes_mma = opcoes_para_tipo(tipo_mma, luta)
             label_mma = st.selectbox(
-                "Quem vence?",
+                "Escolha",
                 list(opcoes_mma.keys()),
-                key=f"mma_valor_{luta['evento_id']}",
+                key=f"mma_valor_{luta['evento_id']}_{tipo_mma}",
             )
-
             valor_mma = opcoes_mma[label_mma]
+            if tipo_mma != "mma_vencedor":
+                st.caption(
+                    "O round final inclui uma vitória por decisão no último round. "
+                    "A correção só ocorre quando a API confirma o round."
+                )
+            if ja_tem_mma:
+                st.warning("Já tens uma previsão deste tipo nesta luta.")
 
             confianca_mma = st.select_slider(
                 "Confiança",
@@ -4278,10 +4296,12 @@ if pagina_ativa == "⚽ Prever":
 
             dificuldade_mma_nome, multiplicador_mma = (
                 dificuldade_mma(luta, valor_mma)
+                if tipo_mma == "mma_vencedor"
+                else dificuldade_round(tipo_mma, valor_mma, luta)
             )
 
             texto_mma = texto_previsao(
-                "mma_vencedor",
+                tipo_mma,
                 valor_mma,
                 luta,
             )
@@ -4294,14 +4314,14 @@ if pagina_ativa == "⚽ Prever":
                 f"{formatar_pontos(confianca_mma * multiplicador_mma)} "
                 f"pontos** • "
                 f"Se errar: **-{confianca_mma} pontos**\n\n"
-                f"_Dificuldade calculada pelo ranking oficial e "
-                f"pela sequência recente dos lutadores._"
+                f"_Dificuldade estimada para o jogo de pontos._"
             )
 
             if st.button(
                 "Guardar previsão de MMA",
                 type="primary",
                 key=f"guardar_mma_{luta['evento_id']}",
+                disabled=ja_tem_mma,
             ):
                 if jogo_comecou(luta):
                     st.error("A luta já começou.")
@@ -4311,9 +4331,9 @@ if pagina_ativa == "⚽ Prever":
                     )
                 else:
                     lutador_previsto = (
-                        luta["casa"]
-                        if valor_mma == "Lutador1"
-                        else luta["fora"]
+                        luta["casa"] if valor_mma == "Lutador1"
+                        else luta["fora"] if valor_mma == "Lutador2"
+                        else None
                     )
 
                     registo_mma = {
@@ -4342,7 +4362,7 @@ if pagina_ativa == "⚽ Prever":
                         "previsao":
                             texto_mma,
                         "tipo_previsao":
-                            "mma_vencedor",
+                            tipo_mma,
                         "valor_previsao":
                             valor_mma,
                         "equipa_previsao":
