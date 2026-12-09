@@ -3,6 +3,7 @@ import requests
 from scripts.tenis_regras import avaliar_tenis
 from scripts.futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
 from scripts.mma_regras import avaliar_mma, opcoes_rounds, dificuldade_round
+from scripts.intercontinental_espn import consultar_espn, analisar_evento, resultado_final
 import re
 import hashlib
 import unicodedata
@@ -76,6 +77,7 @@ LIGAS = {
     "Conference League": "UCL",
     "Liga das Nações (UEFA)": "API_NINJAS_UNL",
     "Mundial de Clubes FIFA": "API_NINJAS_CWC",
+    "Taça Intercontinental FIFA": "ESPN_INTERCONTINENTAL",
     "Brasileirão Série A": "API_FOOTBALL_BR",
 }
 
@@ -698,6 +700,8 @@ BRASILEIRAO_RAPIDAPI_BASE = (
 
 
 def fonte_api_liga(nome_liga):
+    if nome_liga == "Taça Intercontinental FIFA":
+        return "espn_intercontinental"
     if nome_liga == "Brasileirão Série A":
         return "rapidapi_brasileirao"
     if nome_liga in API_NINJAS_COMPETICOES:
@@ -1469,8 +1473,57 @@ def buscar_resultados_api_sports(match_ids):
     return resultados
 
 
+@st.cache_data(ttl=900, show_spinner=False)
+def buscar_jogos_intercontinental():
+    agora = datetime.now(TZ)
+    eventos, erro = consultar_espn(
+        requests,
+        agora.date() - timedelta(days=1),
+        (agora + timedelta(days=45)).date(),
+    )
+    if erro:
+        return [], erro
+    jogos = []
+    for evento in eventos:
+        jogo = analisar_evento(evento)
+        if not jogo:
+            continue
+        data_utc = jogo.pop("data_utc")
+        jogo.pop("evento", None)
+        data = data_utc.astimezone(TZ)
+        if data <= agora or data > agora + timedelta(days=45):
+            continue
+        jogo["data"] = data.strftime("%d/%m/%Y %H:%M")
+        jogos.append(jogo)
+    jogos.sort(key=lambda linha: datetime.strptime(linha["data"], "%d/%m/%Y %H:%M"))
+    return jogos[:40], None
+
+
+@st.cache_data(ttl=1200, show_spinner=False)
+def buscar_resultado_intercontinental(match_id, data_texto):
+    try:
+        data = datetime.strptime(data_texto, "%d/%m/%Y %H:%M").date()
+    except (ValueError, TypeError):
+        return None
+    eventos, erro = consultar_espn(
+        requests,
+        data - timedelta(days=1),
+        data + timedelta(days=1),
+    )
+    if erro:
+        st.session_state.setdefault("erros_verificacao", []).append(erro)
+        return None
+    for evento in eventos:
+        if str(evento.get("id")) != str(match_id):
+            continue
+        return resultado_final(evento)
+    return None
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def buscar_jogos(nome_liga):
+    if nome_liga == "Taça Intercontinental FIFA":
+        return buscar_jogos_intercontinental()
     if nome_liga in API_NINJAS_COMPETICOES:
         return buscar_jogos_ninjas(nome_liga)
     if nome_liga in API_SPORTS_COMPETICOES:
@@ -1577,6 +1630,8 @@ def buscar_jogos(nome_liga):
 @st.cache_data(ttl=300, show_spinner=False)
 @st.cache_data(ttl=600, show_spinner=False)
 def buscar_classificacao(nome_liga):
+    if nome_liga == "Taça Intercontinental FIFA":
+        return {}
     if nome_liga in API_NINJAS_COMPETICOES or nome_liga in API_SPORTS_COMPETICOES:
         return {}
     if nome_liga == "Brasileirão Série A":
@@ -1617,6 +1672,8 @@ def buscar_classificacao(nome_liga):
 
 @st.cache_data(ttl=600, show_spinner=False)
 def buscar_perfil_golos_liga(nome_liga):
+    if nome_liga == "Taça Intercontinental FIFA":
+        return {}
     if nome_liga in API_NINJAS_COMPETICOES or nome_liga in API_SPORTS_COMPETICOES:
         return {}
     if nome_liga == "Brasileirão Série A":
@@ -3033,6 +3090,7 @@ def atualizar_resultados_automaticamente():
         return 0
 
     pendentes_football_data = []
+    pendentes_intercontinental = []
     pendentes_api_sports = []
     pendentes_ninjas = []
     pendentes_brasileirao = []
@@ -3051,6 +3109,9 @@ def atualizar_resultados_automaticamente():
             # para poupar o limite mensal.
             if fonte in {"tennis_rapidapi_atp", "tennis_rapidapi_wta"} and jogo_comecou(p):
                 pendentes_tenis.append(p)
+        elif fonte == "espn_intercontinental":
+            if jogo_comecou(p):
+                pendentes_intercontinental.append(p)
         elif fonte == "api_ninjas_football":
             if jogo_comecou(p):
                 pendentes_ninjas.append(p)
@@ -3105,7 +3166,9 @@ def atualizar_resultados_automaticamente():
     atualizados = 0
 
     # Futebol
-    for previsao in pendentes_football_data + pendentes_brasileirao + pendentes_api_sports + pendentes_ninjas:
+    for previsao in (pendentes_football_data + pendentes_brasileirao +
+                     pendentes_api_sports + pendentes_ninjas +
+                     pendentes_intercontinental):
         fonte = previsao.get("fonte_api")
 
         if (
@@ -3114,6 +3177,10 @@ def atualizar_resultados_automaticamente():
         ):
             partida = resultados_br.get(
                 previsao.get("match_id")
+            )
+        elif fonte == "espn_intercontinental":
+            partida = buscar_resultado_intercontinental(
+                previsao.get("match_id"), previsao.get("data")
             )
         elif fonte == "api_ninjas_football":
             partida = buscar_resultado_ninjas(previsao.get("evento_id")) if previsao.get("evento_id") else None
@@ -4505,6 +4572,10 @@ if pagina_ativa == "⚽ Prever":
                     "Ambas as equipas marcam":
                         "ambas_marcam",
                 }
+                if fonte_jogo == "espn_intercontinental":
+                    # ESPN não garante resultados parciais em todos os encontros.
+                    tipos_ui.pop("Golos — 1.ª parte", None)
+                    tipos_ui.pop("Golos — 2.ª parte", None)
                 if fonte_jogo == "football_data":
                     tipos_ui.update({
                         "Remates — total": "remates_total",
