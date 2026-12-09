@@ -4504,9 +4504,14 @@ if pagina_ativa == "⚽ Prever":
 
         # Os jogos são carregados automaticamente quando a competição muda.
         with st.spinner("A carregar jogos..."):
-            jogos, erro = buscar_jogos(liga)
-            classificacao_atual = buscar_classificacao(liga)
-            perfil_golos_atual = buscar_perfil_golos_liga(liga)
+            if liga == "Taça Intercontinental FIFA":
+                # Consulta pública informativa: não depende do plano API-Football.
+                jogos, erro = [], None
+                classificacao_atual, perfil_golos_atual = {}, {}
+            else:
+                jogos, erro = buscar_jogos(liga)
+                classificacao_atual = buscar_classificacao(liga)
+                perfil_golos_atual = buscar_perfil_golos_liga(liga)
 
         st.session_state["classificacao"] = classificacao_atual
         st.session_state["perfil_golos"] = perfil_golos_atual
@@ -4514,26 +4519,29 @@ if pagina_ativa == "⚽ Prever":
         if liga == "Taça Intercontinental FIFA" and not jogos:
             st.info(
                 "Calendário oficial de dezembro de 2026 (consulta informativa). "
-                "Os resultados e os participantes das fases seguintes não são "
-                "atualizados automaticamente nesta reserva."
+                "Dados confirmados pela FIFA em 09/12/2026. "
+                "A consulta pública abaixo pode apresentar marcadores mais recentes."
             )
             st.table([
                 {"Data (Portugal continental)": "09/12/2026 17:00",
-                 "Jogo": "Palmeiras — Toluca FC"},
+                 "Jogo": "Palmeiras — Toluca FC", "Resultado confirmado": "2–1"},
                 {"Data (Portugal continental)": "12/12/2026 17:00",
-                 "Jogo": "Mamelodi Sundowns — Vencedor do Dérbi das Américas"},
+                 "Jogo": "Palmeiras — Mamelodi Sundowns", "Resultado confirmado": "—"},
                 {"Data (Portugal continental)": "16/12/2026 16:00",
-                 "Jogo": "Paris Saint-Germain — Vencedor da Taça Challenger"},
+                 "Jogo": "Paris Saint-Germain — Vencedor da Taça Challenger", "Resultado confirmado": "—"},
             ])
             st.markdown(
                 "[Calendário oficial da FIFA]"
                 "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/articles/tabela-jogos-copa-intercontinental-fifa-catar-2026)"
+                " · [Resultado oficial Palmeiras — Toluca]"
+                "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/articles/palmeiras-toluca-copa-intercontinental-resumo-melhores-momentos-gols)"
                 " · [Consultar resultados na FIFA]"
                 "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/)"
             )
-            if st.button("Consultar marcadores publicados", key="intercontinental_marcadores_publicos"):
-                from calendario_intercontinental import mostrar_calendario
-                mostrar_calendario()
+            with st.expander("Consultar marcadores publicados"):
+                if st.checkbox("Carregar dados da Wikipédia", key="intercontinental_marcadores_publicos"):
+                    from calendario_intercontinental import mostrar_calendario
+                    mostrar_calendario()
             if erro:
                 with st.expander("Detalhes da indisponibilidade da API"):
                     st.write(erro)
