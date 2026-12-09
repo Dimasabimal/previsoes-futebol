@@ -4511,11 +4511,35 @@ if pagina_ativa == "⚽ Prever":
         st.session_state["classificacao"] = classificacao_atual
         st.session_state["perfil_golos"] = perfil_golos_atual
 
-        if erro:
+        if liga == "Taça Intercontinental FIFA" and not jogos:
+            st.info(
+                "Calendário oficial de dezembro de 2026 (consulta informativa). "
+                "Os resultados e os participantes das fases seguintes não são "
+                "atualizados automaticamente nesta reserva."
+            )
+            st.table([
+                {"Data (Portugal continental)": "09/12/2026 17:00",
+                 "Jogo": "Palmeiras — Toluca FC"},
+                {"Data (Portugal continental)": "12/12/2026 17:00",
+                 "Jogo": "Mamelodi Sundowns — Vencedor do Dérbi das Américas"},
+                {"Data (Portugal continental)": "16/12/2026 16:00",
+                 "Jogo": "Paris Saint-Germain — Vencedor da Taça Challenger"},
+            ])
+            st.markdown(
+                "[Calendário oficial da FIFA]"
+                "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/articles/tabela-jogos-copa-intercontinental-fifa-catar-2026)"
+                " · [Consultar resultados na FIFA]"
+                "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/)"
+            )
+            if erro:
+                with st.expander("Detalhes da indisponibilidade da API"):
+                    st.write(erro)
+            jogos = []
+        elif erro:
             st.error(erro)
             jogos = []
 
-        if not jogos and not erro:
+        if not jogos and not erro and liga != "Taça Intercontinental FIFA":
             st.info(
                 "Não encontrei jogos futuros desta competição "
                 "nos próximos 45 dias."
