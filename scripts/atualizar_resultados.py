@@ -15,6 +15,7 @@ import requests
 from tenis_regras import avaliar_tenis
 from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
 from mma_regras import avaliar_mma
+from intercontinental_espn import consultar_espn, resultado_final
 
 TZ = ZoneInfo("Europe/Lisbon")
 SESSION = requests.Session()
@@ -376,6 +377,40 @@ def tennis(rows):
                 update_prediction(row, *avaliacao)
 
 
+def intercontinental(rows):
+    """Verificar resultados da Taça Intercontinental sem nova chave de API."""
+    if not rows:
+        return
+    por_dia = defaultdict(list)
+    for row in rows:
+        try:
+            dia = datetime.strptime(
+                row["data"], "%d/%m/%Y %H:%M"
+            ).date()
+        except (ValueError, KeyError, TypeError):
+            continue
+        por_dia[dia].append(row)
+    for dia, previsoes in list(por_dia.items())[:12]:
+        eventos, erro = consultar_espn(
+            SESSION, dia - timedelta(days=1), dia + timedelta(days=1)
+        )
+        if erro:
+            warning(erro)
+            continue
+        index = {str(evento.get("id")): evento for evento in eventos
+                 if isinstance(evento, dict) and evento.get("id")}
+        for previsao in previsoes:
+            jogo = index.get(str(previsao.get("match_id")))
+            if not jogo:
+                continue
+            resultado = resultado_final(jogo)
+            if resultado is None:
+                continue
+            avaliacao = assess_football(previsao, resultado)
+            if avaliacao is not None:
+                update_prediction(previsao, *avaliacao)
+
+
 def ufc(rows):
     key = os.getenv("UFC_API_KEY")
     if not rows or not key:
@@ -430,7 +465,9 @@ def main():
     groups = defaultdict(list)
     for row in pending:
         source = row.get("fonte_api")
-        if source in ("tennis_rapidapi_atp", "tennis_rapidapi_wta"):
+        if source == "espn_intercontinental":
+            groups["intercontinental"].append(row)
+        elif source in ("tennis_rapidapi_atp", "tennis_rapidapi_wta"):
             groups["tennis"].append(row)
         elif source in ("ufcalendar", "api_mma"):
             groups["ufc"].append(row)
@@ -443,6 +480,7 @@ def main():
     football_data(groups["football"])
     brazil(groups["brazil"])
     ninjas(groups["ninjas"])
+    intercontinental(groups["intercontinental"])
     tennis(groups["tennis"])
     ufc(groups["ufc"])
     print(f"Previsões atualizadas: {UPDATED}; avisos: {len(WARNINGS)}")
