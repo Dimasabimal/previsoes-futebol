@@ -4506,6 +4506,12 @@ if pagina_ativa == "⚽ Prever":
             )
 
             jogo = jogos[indice_jogo]
+            if jogo.get("calendario_reserva"):
+                st.warning(
+                    "Calendário confirmado pela FIFA. A ESPN está indisponível "
+                    "neste servidor; os resultados podem não ser atualizados "
+                    "automaticamente até haver uma fonte acessível."
+                )
             bloqueado = jogo_comecou(jogo)
 
             fonte_jogo = jogo.get(
