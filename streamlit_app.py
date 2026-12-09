@@ -75,6 +75,7 @@ LIGAS = {
     "Liga Europa": "EL",
     "Conference League": "UCL",
     "Liga das Nações (UEFA)": "API_NINJAS_UNL",
+    "Mundial de Clubes FIFA": "API_NINJAS_CWC",
     "Brasileirão Série A": "API_FOOTBALL_BR",
 }
 
@@ -699,7 +700,7 @@ BRASILEIRAO_RAPIDAPI_BASE = (
 def fonte_api_liga(nome_liga):
     if nome_liga == "Brasileirão Série A":
         return "rapidapi_brasileirao"
-    if nome_liga in {"Liga Europa", "Conference League", "Liga das Nações (UEFA)"}:
+    if nome_liga in API_NINJAS_COMPETICOES:
         return "api_ninjas_football"
     return "football_data"
 
@@ -1154,6 +1155,7 @@ API_NINJAS_COMPETICOES = {
     "Liga Europa": "uel",
     "Conference League": "uecl",
     "Liga das Nações (UEFA)": "nationsleague",
+    "Mundial de Clubes FIFA": "clubworldcup",
 }
 API_NINJAS_URL = "https://api.api-ninjas.com/v1/soccermatches"
 
