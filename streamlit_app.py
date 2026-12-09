@@ -3128,6 +3128,9 @@ def atualizar_resultados_automaticamente():
         fonte = p.get("fonte_api")
         modalidade = modalidade_previsao(p)
 
+        if fonte == "fifa_recreativo":
+            # A fonte informativa não certifica o resultado final.
+            continue
         if modalidade == "MMA" or fonte in {"api_mma", "ufcalendar"}:
             if jogo_comecou(p):
                 pendentes_mma.append(p)
@@ -4036,6 +4039,14 @@ with st.sidebar:
             st.warning(erro)
 
 previsoes = carregar_previsoes()
+# Palpites informais sem pontuação: guardar com a conta existente,
+# mas não misturar com as classificações nem com o sistema de dificuldade.
+palpites_fifa = [
+    p for p in previsoes
+    if p.get("fonte_api") == "fifa_recreativo"
+    and str(p.get("user_id")) == str(st.session_state["user_id"])
+]
+previsoes = [p for p in previsoes if p.get("fonte_api") != "fifa_recreativo"]
 
 minhas = [
     p for p in previsoes
@@ -4538,6 +4549,73 @@ if pagina_ativa == "⚽ Prever":
                 " · [Consultar resultados na FIFA]"
                 "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/)"
             )
+            st.subheader("Fazer uma previsão")
+            st.caption("Palpite informal, sem pontos em risco. Apenas jogos com as duas equipas confirmadas.")
+            jogos_confirmados = [
+                {"match_id": 20261212001, "data": "12/12/2026 17:00",
+                 "casa": "Palmeiras", "fora": "Mamelodi Sundowns"},
+            ]
+            jogos_futuros = [
+                j for j in jogos_confirmados
+                if parse_data_jogo(j["data"]) > datetime.now(TZ)
+            ]
+            if jogos_futuros:
+                indice = st.selectbox(
+                    "Escolhe o jogo",
+                    range(len(jogos_futuros)),
+                    format_func=lambda i: (
+                        jogos_futuros[i]["data"] + " — " +
+                        jogos_futuros[i]["casa"] + " vs " + jogos_futuros[i]["fora"]
+                    ),
+                    key="fifa_recreativo_jogo",
+                )
+                partida = jogos_futuros[indice]
+                ja_guardado = next((
+                    p for p in palpites_fifa
+                    if str(p.get("match_id")) == str(partida["match_id"])
+                ), None)
+                if ja_guardado:
+                    st.success("Previsão guardada: " + str(ja_guardado.get("previsao", "")))
+                else:
+                    with st.form("fifa_recreativo_form"):
+                        escolha = st.radio(
+                            "Quem achas que ganha nos 90 minutos?",
+                            [partida["casa"], "Empate", partida["fora"]],
+                        )
+                        guardar = st.form_submit_button("Guardar previsão")
+                    if guardar:
+                        if jogo_comecou(partida):
+                            st.warning("O jogo já começou.")
+                        else:
+                            registo = {
+                                "user_id": st.session_state["user_id"],
+                                "utilizador": st.session_state["nome"],
+                                "modalidade": "Futebol",
+                                "match_id": partida["match_id"],
+                                "evento_id": str(partida["match_id"]),
+                                "fonte_api": "fifa_recreativo",
+                                "jogo": partida["casa"] + " vs " + partida["fora"],
+                                "casa": partida["casa"],
+                                "fora": partida["fora"],
+                                "liga": liga,
+                                "data": partida["data"],
+                                "previsao": escolha,
+                                "tipo_previsao": "resultado",
+                                "valor_previsao": {"Empate": "X", partida["casa"]: "1", partida["fora"]: "2"}[escolha],
+                                "confianca": 0,
+                                "dificuldade": "Sem pontuação",
+                                "multiplicador": 1,
+                                "resultado": "Pendente",
+                                "placar": "",
+                                "resultado_real": None,
+                            }
+                            resposta = guardar_previsao(registo)
+                            if resposta is not None and resposta.status_code in (200, 201):
+                                st.rerun()
+                            else:
+                                st.error("Não foi possível guardar a previsão.")
+            else:
+                st.info("Ainda não há outro jogo futuro com os dois participantes confirmados.")
             with st.expander("Consultar marcadores publicados"):
                 if st.checkbox("Carregar dados da Wikipédia", key="intercontinental_marcadores_publicos"):
                     from calendario_intercontinental import mostrar_calendario
@@ -4822,6 +4900,15 @@ if pagina_ativa == "⚽ Prever":
 # =========================================================
 
 if pagina_ativa == "📋 Minhas previsões":
+
+    if palpites_fifa:
+        st.subheader("Palpites da Taça Intercontinental")
+        st.table([
+            {"Jogo": p.get("jogo"), "Data": p.get("data"),
+             "Previsão": p.get("previsao")}
+            for p in palpites_fifa
+        ])
+        st.caption("Palpites sem pontuação. Consulta o resultado oficial no calendário da competição.")
 
     st.subheader("Filtros")
 
