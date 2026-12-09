@@ -66,24 +66,29 @@ def extract_matches(html):
 
 @st.cache_data(ttl=900, show_spinner=False)
 def read_public_calendar():
-    response = requests.get(
-        API,
-        params={"action": "parse", "page": ARTICLE, "prop": "text",
-                "format": "json", "formatversion": 2, "maxlag": 5},
-        headers=HEADERS,
-        timeout=15,
-    )
-    response.raise_for_status()
-    payload = response.json()
-    html = payload["parse"]["text"]
-    rows = extract_matches(html)
+    # A API MediaWiki é preferida; usar a página pública se falhar.
+    try:
+        response = requests.get(
+            API,
+            params={"action": "parse", "page": ARTICLE, "prop": "text",
+                    "format": "json", "formatversion": 2, "maxlag": 5},
+            headers=HEADERS,
+            timeout=10,
+        )
+        response.raise_for_status()
+        rows = extract_matches(response.json()["parse"]["text"])
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        rows = []
+    if not rows:
+        response = requests.get(SOURCE, headers=HEADERS, timeout=10)
+        response.raise_for_status()
+        rows = extract_matches(response.text)
     if not rows:
         raise ValueError("Formato de jogos não reconhecido.")
     return rows, datetime.now(timezone.utc).isoformat()
 
 
-def main():
-    st.set_page_config(page_title="Taça Intercontinental FIFA 2026", page_icon="⚽")
+def mostrar_calendario():
     st.title("Taça Intercontinental FIFA 2026")
     st.caption("Calendário e marcadores informativos — fonte: Wikipédia.")
     try:
@@ -100,6 +105,11 @@ def main():
     st.table(display)
     st.caption("Consulta em UTC: " + checked_at + ". Cache: 15 minutos. A fonte pode ter atrasos; um marcador publicado não comprova o fim do jogo.")
     st.markdown("[Fonte e histórico de edições](" + SOURCE + ") · [FIFA — competição oficial](https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/)")
+
+
+def main():
+    st.set_page_config(page_title="Taça Intercontinental FIFA 2026", page_icon="⚽")
+    mostrar_calendario()
 
 
 if __name__ == "__main__":
