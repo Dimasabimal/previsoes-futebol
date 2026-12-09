@@ -4531,6 +4531,9 @@ if pagina_ativa == "⚽ Prever":
                 " · [Consultar resultados na FIFA]"
                 "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/)"
             )
+            if st.button("Consultar marcadores publicados", key="intercontinental_marcadores_publicos"):
+                from calendario_intercontinental import mostrar_calendario
+                mostrar_calendario()
             if erro:
                 with st.expander("Detalhes da indisponibilidade da API"):
                     st.write(erro)
