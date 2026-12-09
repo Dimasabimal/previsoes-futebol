@@ -77,7 +77,7 @@ LIGAS = {
     "Conference League": "UCL",
     "Liga das Nações (UEFA)": "API_NINJAS_UNL",
     "Mundial de Clubes FIFA": "API_NINJAS_CWC",
-    "Taça Intercontinental FIFA": "ESPN_INTERCONTINENTAL",
+    "Taça Intercontinental FIFA": "API_SPORTS_INTERCONTINENTAL",
     "Brasileirão Série A": "API_FOOTBALL_BR",
 }
 
@@ -701,7 +701,7 @@ BRASILEIRAO_RAPIDAPI_BASE = (
 
 def fonte_api_liga(nome_liga):
     if nome_liga == "Taça Intercontinental FIFA":
-        return "espn_intercontinental"
+        return "api_sports_football"
     if nome_liga == "Brasileirão Série A":
         return "rapidapi_brasileirao"
     if nome_liga in API_NINJAS_COMPETICOES:
@@ -1359,13 +1359,40 @@ def _pedido_api_sports(endpoint, params):
     return dados, None
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def identificar_intercontinental_api_sports(epoca):
+    dados, erro = _pedido_api_sports("leagues", {"search": "Intercontinental"})
+    if erro:
+        return None, erro
+    candidatos = []
+    for item in dados.get("response", []):
+        liga = item.get("league") or {}
+        if str(liga.get("name", "")).strip().casefold() != "fifa intercontinental cup":
+            continue
+        if not any(s.get("year") == epoca for s in item.get("seasons", [])):
+            continue
+        identificador = liga.get("id")
+        if isinstance(identificador, int) and identificador > 0:
+            candidatos.append(identificador)
+    ids = set(candidatos)
+    if len(ids) != 1:
+        return None, f"API-Football: não foi possível identificar inequivocamente a Taça Intercontinental FIFA na época {epoca}."
+    return ids.pop(), None
+
+
 @st.cache_data(ttl=1800, show_spinner=False)
 def buscar_jogos_api_sports(nome_liga):
-    liga_id = API_SPORTS_COMPETICOES[nome_liga]
     agora = datetime.now(TZ)
     ate = agora + timedelta(days=45)
-    # Ano de arranque da época europeia (julho-junho).
-    epoca = agora.year if agora.month >= 7 else agora.year - 1
+    if nome_liga == "Taça Intercontinental FIFA":
+        epoca = agora.year
+        liga_id, erro = identificar_intercontinental_api_sports(epoca)
+        if erro:
+            return [], erro
+    else:
+        liga_id = API_SPORTS_COMPETICOES[nome_liga]
+        # Ano de arranque da época europeia (julho-junho).
+        epoca = agora.year if agora.month >= 7 else agora.year - 1
     dados, erro = _pedido_api_sports(
         "fixtures",
         {"league": liga_id, "season": epoca,
@@ -1523,7 +1550,7 @@ def buscar_resultado_intercontinental(match_id, data_texto):
 @st.cache_data(ttl=300, show_spinner=False)
 def buscar_jogos(nome_liga):
     if nome_liga == "Taça Intercontinental FIFA":
-        return buscar_jogos_intercontinental()
+        return buscar_jogos_api_sports(nome_liga)
     if nome_liga in API_NINJAS_COMPETICOES:
         return buscar_jogos_ninjas(nome_liga)
     if nome_liga in API_SPORTS_COMPETICOES:
