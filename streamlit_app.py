@@ -77,7 +77,7 @@ LIGAS = {
     "Conference League": "UCL",
     "Liga das Nações (UEFA)": "API_NINJAS_UNL",
     "Mundial de Clubes FIFA": "API_NINJAS_CWC",
-    "Taça Intercontinental FIFA": "API_SPORTS_INTERCONTINENTAL",
+    "Taça Intercontinental FIFA": "FIFA_CALENDARIO",
     "Brasileirão Série A": "API_FOOTBALL_BR",
 }
 
@@ -701,7 +701,7 @@ BRASILEIRAO_RAPIDAPI_BASE = (
 
 def fonte_api_liga(nome_liga):
     if nome_liga == "Taça Intercontinental FIFA":
-        return "api_sports_football"
+        return "fifa_recreativo"
     if nome_liga == "Brasileirão Série A":
         return "rapidapi_brasileirao"
     if nome_liga in API_NINJAS_COMPETICOES:
@@ -1550,7 +1550,15 @@ def buscar_resultado_intercontinental(match_id, data_texto):
 @st.cache_data(ttl=300, show_spinner=False)
 def buscar_jogos(nome_liga):
     if nome_liga == "Taça Intercontinental FIFA":
-        return buscar_jogos_api_sports(nome_liga)
+        # Calendário de reserva: só encontros com ambos os clubes identificados.
+        # Mantém o identificador já utilizado nos palpites guardados.
+        confirmados = [
+            {"match_id": 20261212001, "evento_id": "20261212001",
+             "data": "12/12/2026 17:00", "casa": "Palmeiras",
+             "fora": "Mamelodi Sundowns", "jogo": "Palmeiras vs Mamelodi Sundowns",
+             "liga": nome_liga, "fonte_api": "fifa_recreativo"},
+        ]
+        return [j for j in confirmados if not jogo_comecou(j)], None
     if nome_liga in API_NINJAS_COMPETICOES:
         return buscar_jogos_ninjas(nome_liga)
     if nome_liga in API_SPORTS_COMPETICOES:
@@ -4515,120 +4523,27 @@ if pagina_ativa == "⚽ Prever":
 
         # Os jogos são carregados automaticamente quando a competição muda.
         with st.spinner("A carregar jogos..."):
-            if liga == "Taça Intercontinental FIFA":
-                # Consulta pública informativa: não depende do plano API-Football.
-                jogos, erro = [], None
-                classificacao_atual, perfil_golos_atual = {}, {}
-            else:
-                jogos, erro = buscar_jogos(liga)
-                classificacao_atual = buscar_classificacao(liga)
-                perfil_golos_atual = buscar_perfil_golos_liga(liga)
+            jogos, erro = buscar_jogos(liga)
+            classificacao_atual = buscar_classificacao(liga)
+            perfil_golos_atual = buscar_perfil_golos_liga(liga)
 
         st.session_state["classificacao"] = classificacao_atual
         st.session_state["perfil_golos"] = perfil_golos_atual
 
-        if liga == "Taça Intercontinental FIFA" and not jogos:
-            st.info(
-                "Calendário oficial de dezembro de 2026 (consulta informativa). "
-                "Dados confirmados pela FIFA em 09/12/2026. "
-                "A consulta pública abaixo pode apresentar marcadores mais recentes."
-            )
-            st.table([
-                {"Data (Portugal continental)": "09/12/2026 17:00",
-                 "Jogo": "Palmeiras — Toluca FC", "Resultado confirmado": "2–1"},
-                {"Data (Portugal continental)": "12/12/2026 17:00",
-                 "Jogo": "Palmeiras — Mamelodi Sundowns", "Resultado confirmado": "—"},
-                {"Data (Portugal continental)": "16/12/2026 16:00",
-                 "Jogo": "Paris Saint-Germain — Vencedor da Taça Challenger", "Resultado confirmado": "—"},
-            ])
-            st.markdown(
-                "[Calendário oficial da FIFA]"
-                "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/articles/tabela-jogos-copa-intercontinental-fifa-catar-2026)"
-                " · [Resultado oficial Palmeiras — Toluca]"
-                "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/articles/palmeiras-toluca-copa-intercontinental-resumo-melhores-momentos-gols)"
-                " · [Consultar resultados na FIFA]"
-                "(https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/)"
-            )
-            st.subheader("Fazer uma previsão")
-            st.caption("Palpite informal, sem pontos em risco. Apenas jogos com as duas equipas confirmadas.")
-            jogos_confirmados = [
-                {"match_id": 20261212001, "data": "12/12/2026 17:00",
-                 "casa": "Palmeiras", "fora": "Mamelodi Sundowns"},
-            ]
-            jogos_futuros = [
-                j for j in jogos_confirmados
-                if parse_data_jogo(j["data"]) > datetime.now(TZ)
-            ]
-            if jogos_futuros:
-                indice = st.selectbox(
-                    "Escolhe o jogo",
-                    range(len(jogos_futuros)),
-                    format_func=lambda i: (
-                        jogos_futuros[i]["data"] + " — " +
-                        jogos_futuros[i]["casa"] + " vs " + jogos_futuros[i]["fora"]
-                    ),
-                    key="fifa_recreativo_jogo",
-                )
-                partida = jogos_futuros[indice]
-                ja_guardado = next((
-                    p for p in palpites_fifa
-                    if str(p.get("match_id")) == str(partida["match_id"])
-                ), None)
-                if ja_guardado:
-                    st.success("Previsão guardada: " + str(ja_guardado.get("previsao", "")))
-                else:
-                    with st.form("fifa_recreativo_form"):
-                        escolha = st.radio(
-                            "Quem achas que ganha nos 90 minutos?",
-                            [partida["casa"], "Empate", partida["fora"]],
-                        )
-                        guardar = st.form_submit_button("Guardar previsão")
-                    if guardar:
-                        if jogo_comecou(partida):
-                            st.warning("O jogo já começou.")
-                        else:
-                            registo = {
-                                "user_id": st.session_state["user_id"],
-                                "utilizador": st.session_state["nome"],
-                                "modalidade": "Futebol",
-                                "match_id": partida["match_id"],
-                                "evento_id": str(partida["match_id"]),
-                                "fonte_api": "fifa_recreativo",
-                                "jogo": partida["casa"] + " vs " + partida["fora"],
-                                "casa": partida["casa"],
-                                "fora": partida["fora"],
-                                "liga": liga,
-                                "data": partida["data"],
-                                "previsao": escolha,
-                                "tipo_previsao": "resultado",
-                                "valor_previsao": {"Empate": "X", partida["casa"]: "1", partida["fora"]: "2"}[escolha],
-                                "confianca": 0,
-                                "dificuldade": "Sem pontuação",
-                                "multiplicador": 1,
-                                "resultado": "Pendente",
-                                "placar": "",
-                                "resultado_real": None,
-                            }
-                            resposta = guardar_previsao(registo)
-                            if resposta is not None and resposta.status_code in (200, 201):
-                                st.rerun()
-                            else:
-                                st.error("Não foi possível guardar a previsão.")
-            else:
-                st.info("Ainda não há outro jogo futuro com os dois participantes confirmados.")
-            with st.expander("Consultar marcadores publicados"):
-                if st.checkbox("Carregar dados da Wikipédia", key="intercontinental_marcadores_publicos"):
+        if liga == "Taça Intercontinental FIFA":
+            st.caption("Calendário FIFA de reserva. Resultados automáticos ainda indisponíveis.")
+            with st.expander("Calendário e resultados oficiais"):
+                st.markdown("[Consultar a competição na FIFA](https://www.fifa.com/pt/tournaments/mens/intercontinentalcup/2026/)")
+                if st.checkbox("Carregar marcadores publicados", key="intercontinental_marcadores_publicos"):
                     from calendario_intercontinental import mostrar_calendario
                     mostrar_calendario()
             if erro:
-                with st.expander("Detalhes da indisponibilidade da API"):
-                    st.write(erro)
-            jogos = []
+                st.warning(erro)
         elif erro:
             st.error(erro)
             jogos = []
 
-        if not jogos and not erro and liga != "Taça Intercontinental FIFA":
+        if not jogos and not erro:
             st.info(
                 "Não encontrei jogos futuros desta competição "
                 "nos próximos 45 dias."
@@ -4659,8 +4574,9 @@ if pagina_ativa == "⚽ Prever":
                 fonte_api_liga(jogo["liga"]),
             )
 
+            recreativo = fonte_jogo == "fifa_recreativo"
             existentes = [
-                p for p in minhas
+                p for p in (palpites_fifa if recreativo else minhas)
                 if (
                     str(p.get("match_id"))
                     == str(jogo["match_id"])
@@ -4718,6 +4634,8 @@ if pagina_ativa == "⚽ Prever":
                     "Ambas as equipas marcam":
                         "ambas_marcam",
                 }
+                if recreativo:
+                    tipos_ui = {"Resultado do jogo": "resultado"}
                 if fonte_jogo == "espn_intercontinental":
                     # ESPN não garante resultados parciais em todos os encontros.
                     tipos_ui.pop("Golos — 1.ª parte", None)
@@ -4757,38 +4675,44 @@ if pagina_ativa == "⚽ Prever":
 
                 valor = opcoes[label_valor]
 
-                confianca = st.select_slider(
-                    "Confiança",
-                    options=[1, 2, 3, 4, 5],
-                    value=3,
-                    key=(
-                        f"confianca_{jogo['match_id']}"
-                    ),
-                )
+                if recreativo:
+                    confianca, dificuldade, multiplicador = 0, "Sem pontuação", 1
+                    texto = texto_previsao(tipo, valor, jogo)
+                    st.info(f"🎯 {texto}")
+                    st.caption("Palpite recreativo, sem pontos em risco.")
+                else:
+                    confianca = st.select_slider(
+                        "Confiança",
+                        options=[1, 2, 3, 4, 5],
+                        value=3,
+                        key=(
+                            f"confianca_{jogo['match_id']}"
+                        ),
+                    )
 
-                texto = texto_previsao(
-                    tipo,
-                    valor,
-                    jogo,
-                )
+                    texto = texto_previsao(
+                        tipo,
+                        valor,
+                        jogo,
+                    )
 
-                posicoes = st.session_state.get("classificacao", {})
-                perfis_golos = st.session_state.get("perfil_golos", {})
+                    posicoes = st.session_state.get("classificacao", {})
+                    perfis_golos = st.session_state.get("perfil_golos", {})
 
-                dificuldade, multiplicador = dificuldade_previsao(
-                    tipo,
-                    valor,
-                    jogo,
-                    posicoes,
-                    perfis_golos,
-                )
+                    dificuldade, multiplicador = dificuldade_previsao(
+                        tipo,
+                        valor,
+                        jogo,
+                        posicoes,
+                        perfis_golos,
+                    )
 
-                st.info(
-                    f"🎯 {texto}\n\n"
-                    f"Dificuldade: **{dificuldade} ×{multiplicador:g}** • "
-                    f"Se acertar: **{formatar_pontos(confianca * multiplicador)} pontos** • "
-                    f"Se errar: **-{confianca} pontos**"
-                )
+                    st.info(
+                        f"🎯 {texto}\n\n"
+                        f"Dificuldade: **{dificuldade} ×{multiplicador:g}** • "
+                        f"Se acertar: **{formatar_pontos(confianca * multiplicador)} pontos** • "
+                        f"Se errar: **-{confianca} pontos**"
+                    )
 
                 if st.button(
                     "Guardar previsão",
