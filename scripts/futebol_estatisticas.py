@@ -6,6 +6,17 @@ TIPOS_ESTATISTICA = {
     "remates_total": ("shots", "remates"),
     "remates_baliza": ("shots_on_goal", "remates à baliza"),
     "cantos_total": ("corner_kicks", "cantos"),
+    "remates_equipa_casa": ("shots", "remates"),
+    "remates_equipa_fora": ("shots", "remates"),
+    "remates_baliza_equipa_casa": ("shots_on_goal", "remates à baliza"),
+    "remates_baliza_equipa_fora": ("shots_on_goal", "remates à baliza"),
+}
+
+EQUIPAS_ESTATISTICA = {
+    "remates_equipa_casa": "home",
+    "remates_equipa_fora": "away",
+    "remates_baliza_equipa_casa": "home",
+    "remates_baliza_equipa_fora": "away",
 }
 
 
@@ -39,9 +50,15 @@ def avaliar_estatistica(previsao, partida):
     home = (partida.get("homeTeam") or {}).get("statistics") or {}
     away = (partida.get("awayTeam") or {}).get("statistics") or {}
     x, y = home.get(campo), away.get(campo)
-    if not isinstance(x, int) or not isinstance(y, int) or x < 0 or y < 0:
-        return None
-    total = x + y
+    lado = EQUIPAS_ESTATISTICA.get(tipo)
+    if lado:
+        total = x if lado == "home" else y
+        if type(total) is not int or total < 0:
+            return None
+    else:
+        if type(x) is not int or type(y) is not int or x < 0 or y < 0:
+            return None
+        total = x + y
     certo = verificar_limiar(total, previsao.get("valor_previsao"))
     if certo is None:
         return None
