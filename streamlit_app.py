@@ -1,7 +1,7 @@
 import streamlit as st
 import requests
 from scripts.tenis_regras import avaliar_tenis
-from scripts.futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
+from scripts.futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA, EQUIPAS_ESTATISTICA
 from scripts.mma_regras import avaliar_mma, opcoes_rounds, dificuldade_round
 from scripts.intercontinental_espn import consultar_espn, analisar_evento, resultado_final
 import re
@@ -89,6 +89,10 @@ NOMES_TIPOS = {
     "remates_total": "Remates — total",
     "remates_baliza": "Remates à baliza — total",
     "cantos_total": "Cantos — total",
+    "remates_equipa_casa": "Remates — equipa da casa",
+    "remates_equipa_fora": "Remates — equipa visitante",
+    "remates_baliza_equipa_casa": "Remates à baliza — equipa da casa",
+    "remates_baliza_equipa_fora": "Remates à baliza — equipa visitante",
     "golos_equipa_casa": "Golos — equipa da casa",
     "golos_equipa_fora": "Golos — equipa visitante",
     "ambas_marcam": "Ambas as equipas marcam",
@@ -383,10 +387,10 @@ def equipa_associada_previsao(p):
             return p.get("fora")
         return None
 
-    if tipo == "golos_equipa_casa":
+    if tipo == "golos_equipa_casa" or EQUIPAS_ESTATISTICA.get(tipo) == "home":
         return p.get("equipa_previsao") or p.get("casa")
 
-    if tipo == "golos_equipa_fora":
+    if tipo == "golos_equipa_fora" or EQUIPAS_ESTATISTICA.get(tipo) == "away":
         return p.get("equipa_previsao") or p.get("fora")
 
     return None
@@ -2109,8 +2113,10 @@ def dificuldade_previsao(
 
     if tipo in TIPOS_ESTATISTICA:
         import math
-        medias = {"remates_total": 24, "remates_baliza": 8, "cantos_total": 9}
-        media = medias[tipo]
+        medias = {"shots": 24, "shots_on_goal": 8, "corner_kicks": 9}
+        media = medias[TIPOS_ESTATISTICA[tipo][0]]
+        if tipo in EQUIPAS_ESTATISTICA:
+            media /= 2  # Referência genérica, não uma média real do clube.
         try:
             alvo = int(str(valor)[:-1])
             sinal = str(valor)[-1]
@@ -3565,6 +3571,13 @@ def opcoes_para_tipo(tipo, jogo):
         return {f"{n} ou mais remates à baliza": f"{n}+" for n in (3,5,7,9,11)} | {
             f"{n} ou menos remates à baliza": f"{n}-" for n in (5,7,9)
         }
+    if tipo in EQUIPAS_ESTATISTICA:
+        baliza = TIPOS_ESTATISTICA[tipo][0] == "shots_on_goal"
+        unidade = "remates à baliza" if baliza else "remates"
+        maximo = 15 if baliza else 35
+        return {f"{n} ou mais {unidade}": f"{n}+" for n in range(1, maximo + 1)} | {
+            f"{n} ou menos {unidade}": f"{n}-" for n in range(0, maximo + 1)
+        }
     if tipo == "cantos_total":
         return {f"{n} ou mais cantos": f"{n}+" for n in (4,6,8,10,12,14)} | {
             f"{n} ou menos cantos": f"{n}-" for n in (6,8,10,12)
@@ -3670,6 +3683,10 @@ def texto_previsao(tipo, valor, jogo):
         )
         return f"{jogo['fora']}: {nome}"
 
+    if tipo in EQUIPAS_ESTATISTICA:
+        equipa = jogo["casa"] if EQUIPAS_ESTATISTICA[tipo] == "home" else jogo["fora"]
+        label = next((k for k, v in opcoes_para_tipo(tipo, jogo).items() if v == valor), str(valor))
+        return f"{equipa}: {label}"
     if tipo in TIPOS_ESTATISTICA:
         return NOMES_TIPOS[tipo] + ": " + str(valor)
     if tipo == "ambas_marcam":
@@ -4645,6 +4662,10 @@ if pagina_ativa == "⚽ Prever":
                         "Remates — total": "remates_total",
                         "Remates à baliza — total": "remates_baliza",
                         "Cantos — total": "cantos_total",
+                        f"Remates do {jogo['casa']}": "remates_equipa_casa",
+                        f"Remates do {jogo['fora']}": "remates_equipa_fora",
+                        f"Remates à baliza do {jogo['casa']}": "remates_baliza_equipa_casa",
+                        f"Remates à baliza do {jogo['fora']}": "remates_baliza_equipa_fora",
                     })
 
                 label_tipo = st.selectbox(
@@ -4745,9 +4766,9 @@ if pagina_ativa == "⚽ Prever":
                             )
                         else:
                             equipa_previsao = None
-                            if tipo == "golos_equipa_casa":
+                            if tipo == "golos_equipa_casa" or EQUIPAS_ESTATISTICA.get(tipo) == "home":
                                 equipa_previsao = jogo["casa"]
-                            elif tipo == "golos_equipa_fora":
+                            elif tipo == "golos_equipa_fora" or EQUIPAS_ESTATISTICA.get(tipo) == "away":
                                 equipa_previsao = jogo["fora"]
 
                             registo = {
