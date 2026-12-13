@@ -1,7 +1,22 @@
 import streamlit as st
 import requests
 from scripts.tenis_regras import avaliar_tenis
-from scripts.futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA, EQUIPAS_ESTATISTICA
+# O Streamlit pode conservar o módulo anterior em memória durante o deploy.
+# Recarregar a versão atual e manter o arranque compatível com a versão antiga.
+from importlib import reload as _reload_module
+from scripts import futebol_estatisticas as _futebol_estatisticas
+if not hasattr(_futebol_estatisticas, "EQUIPAS_ESTATISTICA"):
+    try:
+        _reload_module(_futebol_estatisticas)
+    except (ImportError, OSError):
+        pass
+avaliar_estatistica = _futebol_estatisticas.avaliar_estatistica
+TIPOS_ESTATISTICA = _futebol_estatisticas.TIPOS_ESTATISTICA
+EQUIPAS_ESTATISTICA = {
+    tipo: lado
+    for tipo, lado in getattr(_futebol_estatisticas, "EQUIPAS_ESTATISTICA", {}).items()
+    if tipo in TIPOS_ESTATISTICA
+}
 from scripts.mma_regras import avaliar_mma, opcoes_rounds, dificuldade_round
 from scripts.intercontinental_espn import consultar_espn, analisar_evento, resultado_final
 import re
@@ -4662,10 +4677,16 @@ if pagina_ativa == "⚽ Prever":
                         "Remates — total": "remates_total",
                         "Remates à baliza — total": "remates_baliza",
                         "Cantos — total": "cantos_total",
+                    })
+                    tipos_equipa = {
                         f"Remates do {jogo['casa']}": "remates_equipa_casa",
                         f"Remates do {jogo['fora']}": "remates_equipa_fora",
                         f"Remates à baliza do {jogo['casa']}": "remates_baliza_equipa_casa",
                         f"Remates à baliza do {jogo['fora']}": "remates_baliza_equipa_fora",
+                    }
+                    tipos_ui.update({
+                        label: tipo for label, tipo in tipos_equipa.items()
+                        if tipo in EQUIPAS_ESTATISTICA
                     })
 
                 label_tipo = st.selectbox(
