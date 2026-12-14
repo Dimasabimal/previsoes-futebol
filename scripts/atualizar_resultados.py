@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import requests
 from tenis_regras import avaliar_tenis
 from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
+from estatisticas_web import complementar_estatisticas
 from mma_regras import avaliar_mma
 from intercontinental_espn import consultar_espn, resultado_final
 
@@ -209,12 +210,25 @@ def football_data(rows):
 
         for row in rows:
             mid = str(row.get("match_id"))
-            match = (detalhes.get(mid) if row.get("tipo_previsao") in
-                     TIPOS_ESTATISTICA else indexed.get(mid))
-            if match:
+            base_match = indexed.get(mid)
+            if not base_match:
+                continue
+            if row.get("tipo_previsao") in TIPOS_ESTATISTICA:
+                match = detalhes.get(mid) or base_match
                 evaluation = assess_football(row, match)
-                if evaluation:
-                    update_prediction(row, *evaluation)
+                if evaluation is None:
+                    # Manter a identidade e o estado final fornecidos pela API oficial.
+                    match = {**base_match, **match}
+                    match = complementar_estatisticas(row, match)
+                    evaluation = assess_football(row, match)
+                    if evaluation is not None and match.get("_fonte_estatisticas"):
+                        print(f"Estatísticas do jogo {mid}: open-matchday")
+                if evaluation is None:
+                    warning(f"Estatísticas finais indisponíveis para o jogo {mid}; continua pendente.")
+            else:
+                evaluation = assess_football(row, base_match)
+            if evaluation is not None:
+                update_prediction(row, *evaluation)
 
 
 def brazil(rows):
