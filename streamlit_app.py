@@ -3254,9 +3254,23 @@ def atualizar_resultados_automaticamente():
                 and previsao.get("tipo_previsao") in TIPOS_ESTATISTICA
                 and partida.get("status") == "FINISHED"
             ):
-                partida = buscar_detalhe_jogo_football_data(
+                partida_base = partida
+                detalhe = buscar_detalhe_jogo_football_data(
                     previsao.get("match_id")
                 )
+                partida = {**partida_base, **detalhe} if detalhe else partida_base
+                if avaliar_estatistica(previsao, partida) is None:
+                    try:
+                        from scripts.estatisticas_web import complementar_estatisticas
+                        partida = complementar_estatisticas(previsao, partida)
+                    except (ImportError, OSError):
+                        st.session_state.setdefault("erros_verificacao", []).append(
+                            "Fonte complementar de estatísticas indisponível."
+                        )
+                    if avaliar_estatistica(previsao, partida) is None:
+                        st.session_state.setdefault("erros_verificacao", []).append(
+                            f"Estatísticas finais indisponíveis: {previsao.get('jogo', '')}. Continua pendente."
+                        )
 
         if not partida:
             continue
@@ -4702,9 +4716,10 @@ if pagina_ativa == "⚽ Prever":
                 )
                 if tipo in TIPOS_ESTATISTICA:
                     st.caption(
-                        "As estatísticas podem faltar em alguns jogos ou planos "
-                        "da API. Sem dados finais, a previsão fica pendente."
+                        "Se faltarem dados na API, o site consulta o arquivo complementar. "
+                        "Sem estatísticas finais confirmadas, a previsão fica pendente."
                     )
+                    st.caption("Fonte complementar: [open-matchday](https://github.com/oladeeayo/open-matchday) — dados não comerciais, sujeitos a atraso.")
 
                 label_valor = st.selectbox(
                     "Escolha",
