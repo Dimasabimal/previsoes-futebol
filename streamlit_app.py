@@ -17,6 +17,7 @@ EQUIPAS_ESTATISTICA = {
     for tipo, lado in getattr(_futebol_estatisticas, "EQUIPAS_ESTATISTICA", {}).items()
     if tipo in TIPOS_ESTATISTICA
 }
+from scripts.estatisticas_pitch import PitchAPI
 from scripts.mma_regras import avaliar_mma, opcoes_rounds, dificuldade_round
 from scripts.intercontinental_espn import consultar_espn, analisar_evento, resultado_final
 import re
@@ -42,6 +43,7 @@ SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
 SUPABASE_SECRET_KEY = st.secrets["SUPABASE_SECRET_KEY"]
 FOOTBALL_API_KEY = st.secrets["FOOTBALL_API_KEY"]
 API_FOOTBALL_KEY = st.secrets.get("API_FOOTBALL_KEY", "")
+PITCHAPI_API_KEY = st.secrets.get("PITCHAPI_API_KEY", "")
 API_NINJAS_KEY = st.secrets.get("API_NINJAS_KEY", "")
 BRASILEIRAO_API_KEY = st.secrets.get("BRASILEIRAO_API_KEY", "")
 TENNIS_SCHEDULE_API_KEY = st.secrets.get("TENNIS_SCHEDULE_API_KEY", "")
@@ -3223,6 +3225,7 @@ def atualizar_resultados_automaticamente():
     resultados_as = buscar_resultados_api_sports(ids_api_sports) if ids_api_sports else {}
 
     atualizados = 0
+    pitch = PitchAPI(PITCHAPI_API_KEY)
 
     # Futebol
     for previsao in (pendentes_football_data + pendentes_brasileirao +
@@ -3268,6 +3271,11 @@ def atualizar_resultados_automaticamente():
                             "Fonte complementar de estatísticas indisponível."
                         )
                     if avaliar_estatistica(previsao, partida) is None:
+                        if pitch.chave:
+                            partida = pitch.complementar(previsao, partida)
+                        elif not pitch.erro:
+                            pitch.erro = "PitchAPI não configurada. Adiciona PITCHAPI_API_KEY nos Secrets do Streamlit."
+                    if avaliar_estatistica(previsao, partida) is None:
                         st.session_state.setdefault("erros_verificacao", []).append(
                             f"Estatísticas finais indisponíveis: {previsao.get('jogo', '')}. Continua pendente."
                         )
@@ -3300,6 +3308,13 @@ def atualizar_resultados_automaticamente():
             and r.status_code in [200, 204]
         ):
             atualizados += 1
+            if partida.get("_fonte_estatisticas") == "PitchAPI":
+                diagnostico = st.session_state["diagnostico_resultados"]
+                chave = "Previsões fechadas com PitchAPI"
+                diagnostico[chave] = diagnostico.get(chave, 0) + 1
+
+    if pitch.erro:
+        st.session_state["erros_verificacao"].append(pitch.erro)
 
     # Ténis
     # Limitar consultas por execução para proteger a quota gratuita.

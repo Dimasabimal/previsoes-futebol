@@ -15,6 +15,7 @@ import requests
 from tenis_regras import avaliar_tenis
 from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
 from estatisticas_web import complementar_estatisticas
+from estatisticas_pitch import PitchAPI
 from mma_regras import avaliar_mma
 from intercontinental_espn import consultar_espn, resultado_final
 
@@ -175,6 +176,7 @@ def football_data(rows):
     key = os.getenv("FOOTBALL_API_KEY")
     if not rows or not key:
         return
+    pitch = PitchAPI(os.getenv("PITCHAPI_API_KEY", ""), pedir=SESSION.get)
     ids = sorted({str(r["match_id"]) for r in rows if r.get("match_id")})
     for start in range(0, len(ids), 40):
         data = json_get(
@@ -221,14 +223,19 @@ def football_data(rows):
                     match = {**base_match, **match}
                     match = complementar_estatisticas(row, match)
                     evaluation = assess_football(row, match)
+                    if evaluation is None:
+                        match = pitch.complementar(row, match)
+                        evaluation = assess_football(row, match)
                     if evaluation is not None and match.get("_fonte_estatisticas"):
-                        print(f"Estatísticas do jogo {mid}: open-matchday")
+                        print(f"Estatísticas do jogo {mid}: {match['_fonte_estatisticas']}")
                 if evaluation is None:
                     warning(f"Estatísticas finais indisponíveis para o jogo {mid}; continua pendente.")
             else:
                 evaluation = assess_football(row, base_match)
             if evaluation is not None:
                 update_prediction(row, *evaluation)
+    if pitch.erro:
+        warning(pitch.erro)
 
 
 def brazil(rows):

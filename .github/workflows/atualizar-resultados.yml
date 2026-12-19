@@ -34,6 +34,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
           TENNIS_SCHEDULE_API_KEY: ${{ secrets.TENNIS_SCHEDULE_API_KEY }}
           BRASILEIRAO_API_KEY: ${{ secrets.BRASILEIRAO_API_KEY }}
           API_NINJAS_KEY: ${{ secrets.API_NINJAS_KEY }}
