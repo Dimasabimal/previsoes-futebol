@@ -4786,9 +4786,11 @@ if pagina_ativa == "⚽ Prever":
                         f"Se errar: **-{confianca} pontos**"
                     )
 
+                previsao_guardada = tipo in tipos_ja_feitos
                 if st.button(
-                    "Guardar previsão",
-                    type="primary",
+                    "Previsão guardada" if previsao_guardada else "Guardar previsão",
+                    type="secondary" if previsao_guardada else "primary",
+                    disabled=previsao_guardada,
                     key=(
                         f"guardar_{jogo['match_id']}"
                     ),
