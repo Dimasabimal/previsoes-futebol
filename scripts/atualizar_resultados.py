@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import requests
 from tenis_regras import avaliar_tenis
 from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
+from golos_partes import TIPOS_GOLOS_PARTES, avaliar_golos_equipa_parte
 from estatisticas_web import complementar_estatisticas
 from estatisticas_pitch import PitchAPI
 from mma_regras import avaliar_mma
@@ -122,6 +123,8 @@ def threshold(actual, value):
     return False
 
 def assess_football(prediction, partida):
+    if prediction.get("tipo_previsao") in TIPOS_GOLOS_PARTES:
+        return avaliar_golos_equipa_parte(prediction, partida)
     h, a, hh, ha = goals(partida)
     if h is None or a is None:
         return None
@@ -260,7 +263,8 @@ def brazil(rows):
         if str(item.get("status", "")).lower() != "finished":
             continue
         score = item.get("score") or {}
-        halftime = item.get("halfTime") or item.get("halftime") or {}
+        halftime = (item.get("halfTime") or item.get("halftime")
+                    or score.get("halfTime") or score.get("halftime") or {})
         match = {
             "score": {
                 "regularTime": {
@@ -305,15 +309,20 @@ def ninjas(rows):
         print(f"API Ninjas: {game_id}, estado={status}")
         if status != "final":
             continue
-        # Não corrigir resultados de prolongamento/penáltis sem golos aos 90'.
-        if item.get("decided_in") in ("extra_time", "penalties"):
-            continue
-        h, a = item.get("home_score"), item.get("away_score")
-        if not isinstance(h, int) or not isinstance(a, int):
-            continue
+        # Em prolongamento/penáltis, usar apenas os dois períodos regulamentares.
         period = item.get("period_scores") or {}
         hp = period.get("home") or []
         ap = period.get("away") or []
+        if item.get("decided_in") in ("extra_time", "penalties"):
+            if not (isinstance(hp, list) and isinstance(ap, list)
+                    and len(hp) >= 2 and len(ap) >= 2
+                    and all(type(n) is int and n >= 0 for n in hp[:2] + ap[:2])):
+                continue
+            h, a = sum(hp[:2]), sum(ap[:2])
+        else:
+            h, a = item.get("home_score"), item.get("away_score")
+        if not isinstance(h, int) or not isinstance(a, int):
+            continue
         match = {
             "score": {
                 "regularTime": {"home": h, "away": a},
