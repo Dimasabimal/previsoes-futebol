@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import requests
 from tenis_regras import avaliar_tenis
 from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
+from handicap import TIPOS_HANDICAP, avaliar_handicap
 from golos_partes import TIPOS_GOLOS_PARTES, avaliar_golos_equipa_parte
 from estatisticas_web import complementar_estatisticas
 from estatisticas_pitch import PitchAPI
@@ -123,6 +124,8 @@ def threshold(actual, value):
     return False
 
 def assess_football(prediction, partida):
+    if prediction.get("tipo_previsao") in TIPOS_HANDICAP:
+        return avaliar_handicap(prediction, partida)
     if prediction.get("tipo_previsao") in TIPOS_GOLOS_PARTES:
         return avaliar_golos_equipa_parte(prediction, partida)
     h, a, hh, ha = goals(partida)
