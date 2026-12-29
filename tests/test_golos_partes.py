@@ -7,7 +7,7 @@ from scripts.golos_partes import (
     avaliar_golos_equipa_parte, contradicao_golos_partes,
 )
 
-from scripts.handicap import TIPOS_HANDICAP, opcoes_handicap, etiqueta_handicap, avaliar_handicap, probabilidade_handicap
+from scripts.handicap import TIPOS_HANDICAP, opcoes_handicap, etiqueta_handicap, avaliar_handicap, probabilidade_handicap, estado_avaliacao
 
 ROOT = Path(__file__).resolve().parents[1]
 JOGO = {"casa": "FC Porto", "fora": "Benfica"}
@@ -27,6 +27,7 @@ def carregar_funcoes(path, nomes):
 
 APP = carregar_funcoes(ROOT / "streamlit_app.py", {
     "avaliar_previsao", "categoria_estatistica", "opcoes_para_tipo",
+    "calcular_pontos", "estatisticas_basicas",
     "texto_previsao", "verificar_contradicao", "equipa_associada_previsao",
     "modalidade_previsao", "NOMES_TIPOS", "REFERENCIAS_GOL",
     "valor_minimo_golos", "verificar_meta_golos", "dificuldade_por_probabilidade",
