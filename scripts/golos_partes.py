@@ -1,6 +1,11 @@
 """Regras comuns ao site e à atualização agendada: golos por equipa e parte."""
 from itertools import product
 
+if __package__:
+    from .handicap import TIPOS_HANDICAP, LINHAS_HANDICAP, cumpre_handicap
+else:
+    from handicap import TIPOS_HANDICAP, LINHAS_HANDICAP, cumpre_handicap
+
 TIPOS_GOLOS_PARTES = {
     "golos_equipa_casa_intervalo": ("home", 1),
     "golos_equipa_fora_intervalo": ("away", 1),
@@ -80,7 +85,7 @@ def cumpre(n, valor):
 
 def contradicao_golos_partes(existentes, novo_tipo, novo_valor):
     """Verificar se existe um placar por partes compatível com as previsões.
-    Só entra em ação quando existe um dos novos tipos.
+    Só entra em ação quando existe um tipo por parte ou handicap.
     """
     limites = {
         "golos_tempo_regulamentar": 5,
@@ -95,11 +100,11 @@ def contradicao_golos_partes(existentes, novo_tipo, novo_valor):
         "dupla_possibilidade": {"CasaEmpate", "ForaEmpate", "CasaFora"},
         "ambas_marcam": {"Sim", "Não"},
     }
-    if novo_tipo not in limites and novo_tipo not in alternativas:
+    if novo_tipo not in limites and novo_tipo not in alternativas and novo_tipo not in TIPOS_HANDICAP:
         return False
     previsoes = [(p.get("tipo_previsao"), p.get("valor_previsao")) for p in existentes]
     previsoes.append((novo_tipo, novo_valor))
-    if not any(t in TIPOS_GOLOS_PARTES for t, _ in previsoes):
+    if not any(t in TIPOS_GOLOS_PARTES or t in TIPOS_HANDICAP for t, _ in previsoes):
         return False
     regras = []
     for tipo, valor in previsoes:
@@ -107,6 +112,8 @@ def contradicao_golos_partes(existentes, novo_tipo, novo_valor):
             opcoes = {"0"} | {f"{i}{s}" for i in range(1, limites[tipo] + 1) for s in "+-"}
             if valor in opcoes:
                 regras.append((tipo, valor))
+        elif tipo in TIPOS_HANDICAP and valor in LINHAS_HANDICAP:
+            regras.append((tipo, valor))
         elif tipo in alternativas and valor in alternativas[tipo]:
             regras.append((tipo, valor))
     # Acima do maior limite (5), valores adicionais só interessam para
@@ -123,6 +130,8 @@ def contradicao_golos_partes(existentes, novo_tipo, novo_valor):
         }
         resultado = "Casa" if h > a else "Fora" if a > h else "Empate"
         def valida(tipo, valor):
+            if tipo in TIPOS_HANDICAP:
+                return cumpre_handicap(tipo, valor, h, a)
             if tipo in numeros:
                 return cumpre(numeros[tipo], valor)
             if tipo == "ambas_marcam":
