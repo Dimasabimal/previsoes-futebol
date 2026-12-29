@@ -7,6 +7,8 @@ from scripts.golos_partes import (
     avaliar_golos_equipa_parte, contradicao_golos_partes,
 )
 
+from scripts.handicap import TIPOS_HANDICAP, opcoes_handicap, etiqueta_handicap, avaliar_handicap, probabilidade_handicap
+
 ROOT = Path(__file__).resolve().parents[1]
 JOGO = {"casa": "FC Porto", "fora": "Benfica"}
 
