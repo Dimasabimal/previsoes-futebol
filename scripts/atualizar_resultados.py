@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import requests
 from tenis_regras import avaliar_tenis
 from futebol_estatisticas import avaliar_estatistica, TIPOS_ESTATISTICA
-from handicap import TIPOS_HANDICAP, avaliar_handicap
+from handicap import TIPOS_HANDICAP, avaliar_handicap, estado_avaliacao
 from golos_partes import TIPOS_GOLOS_PARTES, avaliar_golos_equipa_parte
 from estatisticas_web import complementar_estatisticas
 from estatisticas_pitch import PitchAPI
@@ -77,7 +77,7 @@ def update_prediction(row, score, result_text, correct):
     payload = {
         "placar": str(score),
         "resultado_real": str(result_text),
-        "resultado": "Acertou" if correct else "Errou",
+        "resultado": estado_avaliacao(row.get("tipo_previsao"), correct),
     }
     try:
         response = SESSION.patch(
