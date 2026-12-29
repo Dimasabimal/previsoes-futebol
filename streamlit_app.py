@@ -22,7 +22,7 @@ from scripts.golos_partes import (
     TIPOS_GOLOS_PARTES, EQUIPAS_GOLOS, OPCOES_GOLOS_PARTES,
     golos_por_parte, avaliar_golos_equipa_parte, contradicao_golos_partes,
 )
-from scripts.handicap import (TIPOS_HANDICAP, opcoes_handicap, etiqueta_handicap, avaliar_handicap, probabilidade_handicap)
+from scripts.handicap import (TIPOS_HANDICAP, opcoes_handicap, etiqueta_handicap, avaliar_handicap, probabilidade_handicap, estado_avaliacao)
 from scripts.mma_regras import avaliar_mma, opcoes_rounds, dificuldade_round
 from scripts.intercontinental_espn import consultar_espn, analisar_evento, resultado_final
 import re
@@ -311,6 +311,7 @@ def estatisticas_basicas(lista):
         1 for p in lista
         if p.get("resultado", "Pendente") == "Pendente"
     )
+    anuladas = sum(1 for p in lista if p.get("resultado") == "Anulada")
     concluidas = acertos + erros
     taxa = (
         acertos / concluidas * 100
@@ -321,6 +322,7 @@ def estatisticas_basicas(lista):
         "acertos": acertos,
         "erros": erros,
         "pendentes": pendentes,
+        "anuladas": anuladas,
         "concluidas": concluidas,
         "taxa": taxa,
         "pontos": pontos,
@@ -3360,7 +3362,7 @@ def atualizar_resultados_automaticamente():
             previsao["id"],
             placar,
             resultado_real,
-            "Acertou" if acertou else "Errou",
+            estado_avaliacao(previsao.get("tipo_previsao"), acertou),
         )
 
         if (
@@ -3856,6 +3858,8 @@ def mostrar_estatisticas_completas(lista, prefixo=""):
     m4.metric("Pendentes", stats["pendentes"])
     m5.metric("Taxa", f"{stats['taxa']:.1f}%")
     m6.metric("Pontos", formatar_pontos(stats["pontos"]))
+    if stats["anuladas"]:
+        st.caption(f"Anuladas (sem pontos e sem efeito na taxa de acerto): {stats['anuladas']}")
 
     st.subheader("Resumo do perfil")
     r1, r2, r3, r4, r5 = st.columns(5)
@@ -3904,6 +3908,7 @@ def mostrar_estatisticas_completas(lista, prefixo=""):
             "Erros": e["erros"],
             "Concluídas": e["concluidas"],
             "Pendentes": e["pendentes"],
+            "Anuladas": e["anuladas"],
             "Pontos": e["pontos"],
             "_taxa": e["taxa"],
         })
@@ -4198,7 +4203,7 @@ minhas = [
 ]
 
 # Aviso simples de novos resultados desde a última visita.
-concluidas_agora = sum(1 for p in minhas if p.get("resultado") in ["Acertou", "Errou"])
+concluidas_agora = sum(1 for p in minhas if p.get("resultado") in ["Acertou", "Errou", "Anulada"])
 try:
     concluidas_antes = int(cookies.get("concluidas_vistas") or 0)
 except Exception:
@@ -4815,7 +4820,7 @@ if pagina_ativa == "⚽ Prever":
                     jogo,
                 )
                 if tipo in TIPOS_HANDICAP:
-                    st.caption("O handicap soma ou retira golos à equipa escolhida. Acertas se a equipa vencer após o ajuste, nos 90 minutos mais compensação. As linhas de meio golo não dão empate.")
+                    st.caption("O handicap soma ou retira golos à equipa escolhida. Acertas se a equipa vencer após o ajuste, nos 90 minutos mais compensação. Se o placar ajustado empatar numa linha inteira, a previsão é anulada (0 pontos).")
                 if tipo in TIPOS_GOLOS_PARTES:
                     st.caption("Contam apenas os golos da equipa na parte escolhida, incluindo compensação. Sem placar parcial confirmado, fica pendente.")
                 if tipo in TIPOS_ESTATISTICA:
@@ -5042,6 +5047,7 @@ if pagina_ativa == "📋 Minhas previsões":
                 "Pendente",
                 "Acertou",
                 "Errou",
+                "Anulada",
             ],
         )
 
@@ -5143,6 +5149,7 @@ if pagina_ativa == "📋 Minhas previsões":
                         "Acertou": "✅",
                         "Errou": "❌",
                         "Pendente": "⏳",
+                        "Anulada": "⚪",
                     }.get(estado, "⏳")
 
                     st.write(
@@ -5164,6 +5171,10 @@ if pagina_ativa == "📋 Minhas previsões":
                         f"{p.get('dificuldade', 'Fácil')} ×{float(p.get('multiplicador', 1) or 1):g}",
                     )
 
+                    if estado == "Anulada":
+                        st.caption("Previsão anulada — 0 pontos.")
+                    if p.get("tipo_previsao") in TIPOS_HANDICAP and p.get("resultado_real"):
+                        st.write("**Resultado com handicap:**", p["resultado_real"])
                     if estado != "Pendente":
                         st.write(
                             "**Pontos:**",
@@ -5456,6 +5467,7 @@ if pagina_ativa == "📜 Histórico":
                             "Acertou": "✅",
                             "Errou": "❌",
                             "Pendente": "⏳",
+                            "Anulada": "⚪",
                         }.get(estado, "⏳")
 
                         st.write(
@@ -5468,6 +5480,8 @@ if pagina_ativa == "📜 Histórico":
                             f"×{float(p.get('multiplicador', 1) or 1):g}"
                         )
                         st.write(f"Resultado: {estado}")
+                        if p.get("tipo_previsao") in TIPOS_HANDICAP and p.get("resultado_real"):
+                            st.write(p["resultado_real"])
                         if estado != "Pendente":
                             st.write(f"Pontos: {formatar_pontos(calcular_pontos(p))}")
                         if p.get("placar"):
