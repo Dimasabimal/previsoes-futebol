@@ -1,6 +1,7 @@
-"""Handicap de golos de meia unidade: sem empates no placar ajustado."""
+"""Handicap de golos: linhas inteiras e meias, com anulação no empate ajustado."""
 TIPOS_HANDICAP = {"handicap_casa": "home", "handicap_fora": "away"}
-LINHAS_HANDICAP = tuple(f"{n / 2:+.1f}" for n in range(-9, 10, 2))
+LINHAS_INTEIRAS = tuple(f"{n:+d}" for n in (-1, -2, -3, -4, -5, 1, 2, 3, 4, 5))
+LINHAS_HANDICAP = LINHAS_INTEIRAS + tuple(f"{n / 2:+.1f}" for n in range(-9, 10, 2))
 
 
 def etiqueta_handicap(valor):
@@ -11,7 +12,15 @@ def opcoes_handicap():
     opcoes = {}
     for valor in LINHAS_HANDICAP:
         linha = float(valor)
-        if linha < 0:
+        if linha.is_integer():
+            n = int(abs(linha))
+            if linha < 0:
+                explicacao = f"vence por {n + 1} ou mais; anula por {n}"
+            elif n == 1:
+                explicacao = "vence ou empata; anula se perder por 1"
+            else:
+                explicacao = f"pode perder por até {n - 1}; anula se perder por {n}"
+        elif linha < 0:
             minimo = int(-linha) + 1
             explicacao = f"vence por {minimo} ou mais" if minimo > 1 else "vence"
         else:
@@ -26,7 +35,15 @@ def cumpre_handicap(tipo, valor, h, a):
     if tipo not in TIPOS_HANDICAP or valor not in LINHAS_HANDICAP:
         return None
     diferenca = h - a if TIPOS_HANDICAP[tipo] == "home" else a - h
-    return diferenca + float(valor) > 0
+    margem = diferenca + float(valor)
+    return None if margem == 0 else margem > 0
+
+
+def estado_avaliacao(tipo, acertou):
+    """Um empate após handicap inteiro é uma previsão anulada, não um erro."""
+    if tipo in TIPOS_HANDICAP and acertou is None:
+        return "Anulada"
+    return "Acertou" if acertou else "Errou"
 
 
 def _golos_inteiros(valor):
@@ -58,7 +75,10 @@ def avaliar_handicap(previsao, partida):
         return None
     acertou = cumpre_handicap(tipo, valor, h, a)
     ajustado = (h + float(valor), a) if tipo == "handicap_casa" else (h, a + float(valor))
-    return f"{h}-{a}", f"Com handicap: {ajustado[0]:g} – {ajustado[1]:g}".replace(".", ","), acertou
+    texto = f"Com handicap: {ajustado[0]:g} – {ajustado[1]:g}".replace(".", ",")
+    if acertou is None:
+        texto += " (empate ajustado — anulada)"
+    return f"{h}-{a}", texto, acertou
 
 
 def probabilidade_handicap(tipo, valor, jogos_casa, jogos_fora):
@@ -67,8 +87,17 @@ def probabilidade_handicap(tipo, valor, jogos_casa, jogos_fora):
         return None
     linha = float(valor)
     # Referência neutra, não uma probabilidade oficial.
-    negativas = {0.5: 0.37, 1.5: 0.19, 2.5: 0.09, 3.5: 0.035, 4.5: 0.015}
-    referencia = negativas[abs(linha)] if linha < 0 else 1 - negativas[linha]
+    negativas = {0.5: 0.37, 1.5: 0.19, 2.5: 0.09, 3.5: 0.035, 4.5: 0.015, 5.5: 0.006}
+    def referencia_meia(l):
+        return negativas[abs(l)] if l < 0 else 1 - negativas[l]
+    # Anulações não contam na precisão; condicionar a dificuldade aos
+    # resultados que efetivamente rendem ou retiram pontos.
+    if linha.is_integer():
+        ref_ganha = referencia_meia(linha - 0.5)
+        ref_perde = 1 - referencia_meia(linha + 0.5)
+    else:
+        ref_ganha = referencia_meia(linha)
+        ref_perde = 1 - ref_ganha
     escolhidos, adversarios = (jogos_casa, jogos_fora) if tipo == "handicap_casa" else (jogos_fora, jogos_casa)
     amostra = []
     for lista, sinal in ((escolhidos, 1), (adversarios, -1)):
@@ -76,4 +105,5 @@ def probabilidade_handicap(tipo, valor, jogos_casa, jogos_fora):
             diferenca = jogo.get("diferenca") if isinstance(jogo, dict) else None
             if type(diferenca) is int:
                 amostra.append(sinal * diferenca)
-    return (8 * referencia + sum(d + linha > 0 for d in amostra)) / (8 + len(amostra))
+    decididos = [d for d in amostra if d + linha != 0]
+    return (8 * ref_ganha + sum(d + linha > 0 for d in decididos)) / (8 * (ref_ganha + ref_perde) + len(decididos))
