@@ -22,6 +22,7 @@ from scripts.golos_partes import (
     TIPOS_GOLOS_PARTES, EQUIPAS_GOLOS, OPCOES_GOLOS_PARTES,
     golos_por_parte, avaliar_golos_equipa_parte, contradicao_golos_partes,
 )
+from scripts.handicap import (TIPOS_HANDICAP, opcoes_handicap, etiqueta_handicap, avaliar_handicap, probabilidade_handicap)
 from scripts.mma_regras import avaliar_mma, opcoes_rounds, dificuldade_round
 from scripts.intercontinental_espn import consultar_espn, analisar_evento, resultado_final
 import re
@@ -104,6 +105,8 @@ LIGAS = {
 
 NOMES_TIPOS = {
     "resultado": "Resultado do jogo",
+    "handicap_casa": "Handicap — equipa da casa",
+    "handicap_fora": "Handicap — equipa visitante",
     "golos_tempo_regulamentar": "Golos — tempo regulamentar",
     "golos_intervalo": "Golos — 1.ª parte",
     "golos_segunda_parte": "Golos — 2.ª parte",
@@ -283,6 +286,8 @@ def verificar_meta_golos(golos, valor):
 
 
 def categoria_estatistica(tipo):
+    if tipo in TIPOS_HANDICAP:
+        return "Handicap de golos"
     if tipo in TIPOS_GOLOS_PARTES:
         return f"Golos — equipa ({TIPOS_GOLOS_PARTES[tipo][1]}.ª parte)"
     if tipo in [
@@ -414,10 +419,10 @@ def equipa_associada_previsao(p):
             return p.get("fora")
         return None
 
-    if EQUIPAS_GOLOS.get(tipo) == "home" or EQUIPAS_ESTATISTICA.get(tipo) == "home":
+    if EQUIPAS_GOLOS.get(tipo) == "home" or EQUIPAS_ESTATISTICA.get(tipo) == "home" or TIPOS_HANDICAP.get(tipo) == "home":
         return p.get("equipa_previsao") or p.get("casa")
 
-    if EQUIPAS_GOLOS.get(tipo) == "away" or EQUIPAS_ESTATISTICA.get(tipo) == "away":
+    if EQUIPAS_GOLOS.get(tipo) == "away" or EQUIPAS_ESTATISTICA.get(tipo) == "away" or TIPOS_HANDICAP.get(tipo) == "away":
         return p.get("equipa_previsao") or p.get("fora")
 
     return None
@@ -1028,6 +1033,7 @@ def buscar_perfil_golos_brasileirao():
             "marcados_intervalo": partes[0] if partes is not None else None,
             "marcados_segunda": partes[2] if partes is not None else None,
             "marcados": gc,
+            "diferenca": gc - gf,
             "total": total,
             "intervalo_total": total_intervalo,
             "segunda_total": (
@@ -1040,6 +1046,7 @@ def buscar_perfil_golos_brasileirao():
             "marcados_intervalo": partes[1] if partes is not None else None,
             "marcados_segunda": partes[3] if partes is not None else None,
             "marcados": gf,
+            "diferenca": gf - gc,
             "total": total,
             "intervalo_total": total_intervalo,
             "segunda_total": (
@@ -1842,6 +1849,7 @@ def buscar_perfil_golos_liga(nome_liga):
             "marcados_intervalo": partes[0] if partes is not None else None,
             "marcados_segunda": partes[2] if partes is not None else None,
             "marcados": gc,
+            "diferenca": gc - gf,
             "total": total,
             "intervalo_total": total_intervalo,
             "segunda_total": (
@@ -1854,6 +1862,7 @@ def buscar_perfil_golos_liga(nome_liga):
             "marcados_intervalo": partes[1] if partes is not None else None,
             "marcados_segunda": partes[3] if partes is not None else None,
             "marcados": gf,
+            "diferenca": gf - gc,
             "total": total,
             "intervalo_total": total_intervalo,
             "segunda_total": (
@@ -2145,6 +2154,9 @@ def dificuldade_previsao(
     perfis_golos = perfis_golos or {}
     jogos_casa = perfis_golos.get(casa, [])
     jogos_fora = perfis_golos.get(fora, [])
+
+    if tipo in TIPOS_HANDICAP:
+        return dificuldade_por_probabilidade(probabilidade_handicap(tipo, valor, jogos_casa, jogos_fora))
 
     if tipo == "ambas_marcam":
         freq_casa = frequencia_evento(
@@ -3091,6 +3103,8 @@ def avaliar_previsao(previsao, partida):
         else:
             return None
 
+    if tipo in TIPOS_HANDICAP:
+        return avaliar_handicap(previsao, partida)
     if tipo in TIPOS_GOLOS_PARTES:
         return avaliar_golos_equipa_parte(previsao, partida)
 
@@ -3444,7 +3458,7 @@ def verificar_contradicao(
     novo_valor,
 ):
     if contradicao_golos_partes(existentes, novo_tipo, novo_valor):
-        return True, "Os golos por equipa e por parte contradizem as previsões já guardadas."
+        return True, "Esta escolha contradiz as previsões de resultado, golos ou handicap já guardadas."
     for p in existentes:
         tipo = p.get("tipo_previsao")
         valor = p.get("valor_previsao")
@@ -3595,6 +3609,8 @@ def verificar_contradicao(
 # =========================================================
 
 def opcoes_para_tipo(tipo, jogo):
+    if tipo in TIPOS_HANDICAP:
+        return opcoes_handicap()
     if tipo in TIPOS_GOLOS_PARTES:
         return dict(OPCOES_GOLOS_PARTES)
     if tipo == "mma_vencedor":
@@ -3701,6 +3717,9 @@ def opcoes_para_tipo(tipo, jogo):
 
 
 def texto_previsao(tipo, valor, jogo):
+    if tipo in TIPOS_HANDICAP:
+        equipa = jogo["casa"] if TIPOS_HANDICAP[tipo] == "home" else jogo["fora"]
+        return f"{equipa} — Handicap {etiqueta_handicap(valor)}"
     if tipo in TIPOS_GOLOS_PARTES:
         lado, parte = TIPOS_GOLOS_PARTES[tipo]
         equipa = jogo["casa"] if lado == "home" else jogo["fora"]
@@ -4737,6 +4756,8 @@ if pagina_ativa == "⚽ Prever":
                 tipos_ui = {
                     "Resultado do jogo": "resultado",
                     "Dupla possibilidade": "dupla_possibilidade",
+                    f"Handicap do {jogo['casa']}": "handicap_casa",
+                    f"Handicap do {jogo['fora']}": "handicap_fora",
                     "Golos — tempo regulamentar":
                         "golos_tempo_regulamentar",
                     "Golos — 1.ª parte":
@@ -4793,6 +4814,8 @@ if pagina_ativa == "⚽ Prever":
                     tipo,
                     jogo,
                 )
+                if tipo in TIPOS_HANDICAP:
+                    st.caption("O handicap soma ou retira golos à equipa escolhida. Acertas se a equipa vencer após o ajuste, nos 90 minutos mais compensação. As linhas de meio golo não dão empate.")
                 if tipo in TIPOS_GOLOS_PARTES:
                     st.caption("Contam apenas os golos da equipa na parte escolhida, incluindo compensação. Sem placar parcial confirmado, fica pendente.")
                 if tipo in TIPOS_ESTATISTICA:
@@ -4885,9 +4908,9 @@ if pagina_ativa == "⚽ Prever":
                             )
                         else:
                             equipa_previsao = None
-                            if EQUIPAS_GOLOS.get(tipo) == "home" or EQUIPAS_ESTATISTICA.get(tipo) == "home":
+                            if EQUIPAS_GOLOS.get(tipo) == "home" or EQUIPAS_ESTATISTICA.get(tipo) == "home" or TIPOS_HANDICAP.get(tipo) == "home":
                                 equipa_previsao = jogo["casa"]
-                            elif EQUIPAS_GOLOS.get(tipo) == "away" or EQUIPAS_ESTATISTICA.get(tipo) == "away":
+                            elif EQUIPAS_GOLOS.get(tipo) == "away" or EQUIPAS_ESTATISTICA.get(tipo) == "away" or TIPOS_HANDICAP.get(tipo) == "away":
                                 equipa_previsao = jogo["fora"]
 
                             registo = {
